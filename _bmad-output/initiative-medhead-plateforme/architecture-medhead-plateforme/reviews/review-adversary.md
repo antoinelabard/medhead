@@ -1,7 +1,7 @@
 ---
 type: review
 lens: adversarial (unités conformes mais incompatibles)
-target: _bmad-output/initiative-meadhead-plateforme/architecture-meadhead-plateforme/architecture-meadhead-plateforme.md
+target: _bmad-output/initiative-medhead-plateforme/architecture-medhead-plateforme/architecture-medhead-plateforme.md
 units: epic-socle-plateforme (1), epic-recommandation-hopital (2), epic-page-recherche (3), epic-tenue-en-charge (4), epic-documentation-reporting (5), initiative-socle-production
 date: '2026-11-23'
 ---

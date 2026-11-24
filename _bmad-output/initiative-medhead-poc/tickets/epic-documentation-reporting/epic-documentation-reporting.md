@@ -1,7 +1,7 @@
 ---
 type: epic
 title: "Le readme final et le dépôt d'architecture avec le reporting sont livrés"
-parent: initiative-meadhead-poc
+parent: initiative-medhead-poc
 covers: [R10, R11, R12]
 sources: []
 companions: []
@@ -33,4 +33,4 @@ Le comité d'architecture dispose des deux dépôts demandés par la mission et 
 
 ## References
 
-- parent — _bmad-output/initiative-meadhead-poc/initiative-meadhead-poc.md, Requirements R10, R11, R12
+- parent — _bmad-output/initiative-medhead-poc/initiative-medhead-poc.md, Requirements R10, R11, R12

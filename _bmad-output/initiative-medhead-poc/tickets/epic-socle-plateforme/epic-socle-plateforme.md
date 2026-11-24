@@ -1,12 +1,12 @@
 ---
 type: epic
 title: "Socle de la PoC livré en conteneurs par un pipeline GitHub"
-parent: initiative-meadhead-poc
+parent: initiative-medhead-poc
 covers: [R4, R9, R10, R12]
 sources:
-  - _bmad-output/initiative-meadhead-poc/initiative-meadhead-poc.md
+  - _bmad-output/initiative-medhead-poc/initiative-medhead-poc.md
 companions:
-  - _bmad-output/initiative-meadhead-plateforme/architecture-meadhead-plateforme/architecture-meadhead-plateforme.md
+  - _bmad-output/initiative-medhead-plateforme/architecture-medhead-plateforme/architecture-medhead-plateforme.md
 after: []
 risk: medium
 ---
@@ -53,8 +53,8 @@ Les développeurs de la PoC disposent dès le premier jour d'un dépôt qui se b
 
 ## References
 
-- parent — _bmad-output/initiative-meadhead-poc/initiative-meadhead-poc.md, Requirements R4, R9, R10, R12
-- architecture — _bmad-output/initiative-meadhead-plateforme/architecture-meadhead-plateforme/architecture-meadhead-plateforme.md, AD-2, AD-3, AD-11, AD-12, AD-14, AD-15, AD-17, Consistency Conventions, Stack, Structural Seed
+- parent — _bmad-output/initiative-medhead-poc/initiative-medhead-poc.md, Requirements R4, R9, R10, R12
+- architecture — _bmad-output/initiative-medhead-plateforme/architecture-medhead-plateforme/architecture-medhead-plateforme.md, AD-2, AD-3, AD-11, AD-12, AD-14, AD-15, AD-17, Consistency Conventions, Stack, Structural Seed
 
 ## Notes
 

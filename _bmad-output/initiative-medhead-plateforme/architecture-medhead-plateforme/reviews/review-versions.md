@@ -1,6 +1,6 @@
 ---
 review: versions-et-réalité-des-technologies
-cible: architecture-meadhead-plateforme.md (status draft, 2026-11-23)
+cible: architecture-medhead-plateforme.md (status draft, 2026-11-23)
 date: 2026-11-23
 relecteur: relecteur indépendant (lentille « vérifié sur le web ou affirmé de mémoire »)
 ---

@@ -4,20 +4,20 @@ type: architecture-spine
 purpose: build-substrate
 altitude: initiative
 paradigm: 'microservices pilotés par les événements, chaque service en architecture hexagonale (ports et adaptateurs)'
-scope: 'initiative-meadhead-poc (5 epics) puis initiative-socle-production ; dépôt de code unique'
+scope: 'initiative-medhead-poc (5 epics) puis initiative-socle-production ; dépôt de code unique'
 status: final
 created: '2026-11-23'
 updated: '2026-11-23'
 binds: [R1, R2, R3, R4, R5, R6, poc-R1, poc-R2, poc-R3, poc-R4, poc-R5, poc-R6, poc-R7, poc-R8, poc-R9, poc-R10, poc-R11, poc-R12, poc-R13, poc-R14, poc-R15]
 sources:
-  - _bmad-output/initiative-meadhead-plateforme/initiative-meadhead-plateforme.md
-  - _bmad-output/initiative-meadhead-poc/initiative-meadhead-poc.md
+  - _bmad-output/initiative-medhead-plateforme/initiative-medhead-plateforme.md
+  - _bmad-output/initiative-medhead-poc/initiative-medhead-poc.md
   - _bmad-output/initiative-socle-production/initiative-socle-production.md
 ---
 
 # Architecture Spine — Plateforme MedHead
 
-`R<n>` renvoie à l'initiative parente, `poc-R<n>` à `initiative-meadhead-poc`.
+`R<n>` renvoie à l'initiative parente, `poc-R<n>` à `initiative-medhead-poc`.
 
 ## Design Paradigm
 
@@ -248,7 +248,7 @@ flowchart LR
 ```
 
 ```text
-meadhead/
+medhead/
   services/
     recommendation-service/   # domain/ application/ adapters/{in,out}/
     hospital-registry/

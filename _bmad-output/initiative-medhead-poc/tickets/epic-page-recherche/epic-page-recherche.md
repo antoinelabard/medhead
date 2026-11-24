@@ -1,7 +1,7 @@
 ---
 type: epic
 title: "Une page Angular obtient la recommandation et l'affiche"
-parent: initiative-meadhead-poc
+parent: initiative-medhead-poc
 covers: [R5, R6, R7]
 sources: []
 companions: []
@@ -33,4 +33,4 @@ Un utilisateur obtient la recommandation depuis son navigateur sans connaître l
 
 ## References
 
-- parent — _bmad-output/initiative-meadhead-poc/initiative-meadhead-poc.md, Requirements R5, R6, R7
+- parent — _bmad-output/initiative-medhead-poc/initiative-medhead-poc.md, Requirements R5, R6, R7

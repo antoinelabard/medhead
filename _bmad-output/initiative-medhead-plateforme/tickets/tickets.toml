@@ -1,8 +1,8 @@
-# Initiatives enfants de initiative-meadhead-plateforme, dans l'ordre de construction.
+# Initiatives enfants de initiative-medhead-plateforme, dans l'ordre de construction.
 
 [[initiative]]
 id = 1
-slug = "initiative-meadhead-poc"
+slug = "initiative-medhead-poc"
 title = "Les intervenants d'urgence obtiennent en temps réel l'hôpital compétent le plus proche disposant d'un lit"
 description = "La PoC est livrée et validée par le comité d'architecture : API, page Angular, tests, tenue en charge, CI/CD Docker, readme et reporting."
 covers = ["R1"]

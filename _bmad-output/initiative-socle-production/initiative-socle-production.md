@@ -2,9 +2,9 @@
 type: initiative
 title: "Les nouveaux microservices s'ajoutent sur un socle sécurisé, redondant et supervisé"
 sources:
-  - _bmad-output/initiative-meadhead-plateforme/initiative-meadhead-plateforme.md
+  - _bmad-output/initiative-medhead-plateforme/initiative-medhead-plateforme.md
 companions:
-  - _bmad-output/initiative-meadhead-plateforme/architecture-meadhead-plateforme/architecture-meadhead-plateforme.md
+  - _bmad-output/initiative-medhead-plateforme/architecture-medhead-plateforme/architecture-medhead-plateforme.md
 risk: medium
 ---
 
@@ -12,7 +12,7 @@ risk: medium
 
 ## Description
 
-Prolonge le socle de la PoC (epic-socle-plateforme de `initiative-meadhead-poc`) en un environnement prêt pour la production, construit dans Docker : passerelle API, service IAM OIDC avec rôles et permissions, base de données redondante avec sauvegardes et réplicas en lecture seule, supervision par Grafana (en étendant celle de la PoC) et Graylog, et un modèle documenté pour ajouter un microservice. L'API de recommandation de la PoC en est le premier service. Démarre une fois la PoC validée ; ses exigences seront écrites à partir des lignes R2 à R6 de l'initiative parente quand elle sera reprise.
+Prolonge le socle de la PoC (epic-socle-plateforme de `initiative-medhead-poc`) en un environnement prêt pour la production, construit dans Docker : passerelle API, service IAM OIDC avec rôles et permissions, base de données redondante avec sauvegardes et réplicas en lecture seule, supervision par Grafana (en étendant celle de la PoC) et Graylog, et un modèle documenté pour ajouter un microservice. L'API de recommandation de la PoC en est le premier service. Démarre une fois la PoC validée ; ses exigences seront écrites à partir des lignes R2 à R6 de l'initiative parente quand elle sera reprise.
 
 ## Outcome
 
@@ -31,9 +31,9 @@ Les équipes MedHead ajoutent de nouvelles fonctionnalités en microservices san
 
 ## References
 
-- parent — _bmad-output/initiative-meadhead-plateforme/initiative-meadhead-plateforme.md, Requirements R2–R6
-- initiative — _bmad-output/initiative-meadhead-poc/initiative-meadhead-poc.md
-- architecture — _bmad-output/initiative-meadhead-plateforme/architecture-meadhead-plateforme/architecture-meadhead-plateforme.md, AD-1 à AD-18 et Deferred
+- parent — _bmad-output/initiative-medhead-plateforme/initiative-medhead-plateforme.md, Requirements R2–R6
+- initiative — _bmad-output/initiative-medhead-poc/initiative-medhead-poc.md
+- architecture — _bmad-output/initiative-medhead-plateforme/architecture-medhead-plateforme/architecture-medhead-plateforme.md, AD-1 à AD-18 et Deferred
 
 ## Notes
 

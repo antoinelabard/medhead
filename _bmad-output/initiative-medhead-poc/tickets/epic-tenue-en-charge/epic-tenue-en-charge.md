@@ -1,7 +1,7 @@
 ---
 type: epic
 title: "La tenue en charge de l'API est prouvée et mesurée"
-parent: initiative-meadhead-poc
+parent: initiative-medhead-poc
 covers: [R8, R15]
 sources: []
 companions: []
@@ -33,4 +33,4 @@ Le comité dispose d'une mesure reproductible et observable de la tenue en charg
 
 ## References
 
-- parent — _bmad-output/initiative-meadhead-poc/initiative-meadhead-poc.md, Requirements R8, R15
+- parent — _bmad-output/initiative-medhead-poc/initiative-medhead-poc.md, Requirements R8, R15
