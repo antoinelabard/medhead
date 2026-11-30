@@ -1,6 +1,12 @@
 # syntax=docker/dockerfile:1
 # Contexte de build : racine du dépôt (contrat OpenAPI, référentiel et POM parent).
 
+# Extrait les seuls pom.xml de tous les modules : la couche des dépendances reste en cache
+# tant qu'aucun POM ne change, sans lister les modules ici.
+FROM eclipse-temurin:25.0.5.1_2-jdk-noble AS poms
+COPY services/ /src/services/
+RUN mkdir /poms && cd /src && find services -name pom.xml -exec cp --parents {} /poms/ \;
+
 FROM eclipse-temurin:25.0.5.1_2-jdk-noble AS build
 # unzip : sans lui, le wrapper Maven télécharge le .tar.gz, dont la somme ne correspond pas au .zip épinglé.
 RUN apt-get update \
@@ -10,10 +16,11 @@ WORKDIR /workspace
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
 COPY contracts/ contracts/
-COPY services/recommendation-service/pom.xml services/recommendation-service/pom.xml
+COPY --from=poms /poms/services/ services/
 RUN --mount=type=cache,target=/root/.m2 \
     ./mvnw -B -q -pl services/recommendation-service -am dependency:go-offline
-COPY services/recommendation-service/src/ services/recommendation-service/src/
+# Tous les modules : le POM parent les déclare tous.
+COPY services/ services/
 RUN --mount=type=cache,target=/root/.m2 \
     ./mvnw -B -q -pl services/recommendation-service -am package -DskipTests \
     && cp services/recommendation-service/target/recommendation-service-*.jar /workspace/app.jar
