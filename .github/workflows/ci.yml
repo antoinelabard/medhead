@@ -1,0 +1,134 @@
+# Intégration continue : tests Java, tests Angular puis build des images, sur chaque push et pull request.
+# Les actions tierces sont épinglées par SHA de commit (version en commentaire).
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  java-tests:
+    name: Tests Java
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Build et tests (JUnit Jupiter)
+        run: ./mvnw -B verify
+
+      - name: Publier les rapports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: java-test-reports
+          path: services/*/target/surefire-reports/
+          if-no-files-found: warn
+
+      - name: Résumé des tests
+        if: ${{ !cancelled() }}
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          report_paths: services/*/target/surefire-reports/TEST-*.xml
+          check_name: Tests Java
+          annotate_only: true
+          job_summary: true
+          detailed_summary: true
+          require_tests: true
+
+  frontend-tests:
+    name: Tests Angular
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Java sert au générateur OpenAPI lancé par npm ci (postinstall) : la chaîne contrat -> client est prouvée comme en local.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Installation et génération du client OpenAPI
+        run: npm ci --no-audit --no-fund
+
+      - name: Tests (Vitest)
+        run: npm run test:ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Publier les rapports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-test-reports
+          path: frontend/test-results/
+          if-no-files-found: warn
+
+      - name: Résumé des tests
+        if: ${{ !cancelled() }}
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          report_paths: frontend/test-results/junit.xml
+          check_name: Tests Angular
+          annotate_only: true
+          job_summary: true
+          detailed_summary: true
+          require_tests: true
+
+  images:
+    name: Image ${{ matrix.service }}
+    needs: [java-tests, frontend-tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: frontend
+            dockerfile: frontend/Dockerfile
+          - service: recommendation-service
+            dockerfile: services/recommendation-service/Dockerfile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Étiquette courte
+        id: tag
+        run: echo "sha=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      # Build seul : la publication dans GHCR arrive avec la story 1.5.
+      - name: Build de l'image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: false
+          tags: medhead/${{ matrix.service }}:${{ steps.tag.outputs.sha }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
