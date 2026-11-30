@@ -33,7 +33,8 @@
           { "context": "Tests Angular", "integration_id": 15368 },
           { "context": "Image frontend", "integration_id": 15368 },
           { "context": "Image recommendation-service", "integration_id": 15368 },
-          { "context": "Image hospital-registry", "integration_id": 15368 }
+          { "context": "Image hospital-registry", "integration_id": 15368 },
+          { "context": "Image kafka-init", "integration_id": 15368 }
         ]
       }
     }
