@@ -1,0 +1,35 @@
+# Déclaration unique des topics Kafka (architecture AD-3, AD-4).
+# Lue par le service Compose kafka-init (création et alignement) et, plus tard, par les tests Testcontainers.
+# Le nombre de partitions d'un topic ne change jamais : le changer impose un nouveau suffixe .v<n>.
+topics:
+  # Topics d'état : état complet de l'agrégat, compactés.
+  - name: medhead.hospitals.hospital-profile-changed.v1
+    partitions: 6
+    replicationFactor: 1
+    config:
+      cleanup.policy: compact
+  - name: medhead.beds.hospital-capacity-changed.v1
+    partitions: 6
+    replicationFactor: 1
+    config:
+      cleanup.policy: compact
+
+  # Topics de réservation : suppression après 7 jours (604800000 ms).
+  - name: medhead.beds.bed-reservation-requested.v1
+    partitions: 6
+    replicationFactor: 1
+    config:
+      cleanup.policy: delete
+      retention.ms: 604800000
+  - name: medhead.beds.bed-reservation-confirmed.v1
+    partitions: 6
+    replicationFactor: 1
+    config:
+      cleanup.policy: delete
+      retention.ms: 604800000
+  - name: medhead.beds.bed-reservation-rejected.v1
+    partitions: 6
+    replicationFactor: 1
+    config:
+      cleanup.policy: delete
+      retention.ms: 604800000
