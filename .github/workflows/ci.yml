@@ -7,9 +7,11 @@ on:
     branches: ['**']
   pull_request:
 
+# Une exécution plus récente annule la précédente, sauf pour les push sur develop et main :
+# elles publient les images et passent à la suite, pour qu'aucune publication ne soit interrompue.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !(github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')) }}
 
 permissions:
   contents: read
@@ -105,6 +107,12 @@ jobs:
     needs: [java-tests, frontend-tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # packages: write sert uniquement à la publication GHCR (push sur develop ou main).
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUBLISH: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') }}
     strategy:
       fail-fast: false
       matrix:
@@ -127,19 +135,51 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # En PR, GITHUB_SHA est le commit de fusion temporaire : on étiquette le commit de tête de la PR.
-      - name: Étiquette courte
-        id: tag
+      # La version vient du POM racine, seule source de version du dépôt ; jamais d'étiquette latest.
+      - name: Étiquettes
+        id: tags
         env:
           COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: echo "sha=sha-${COMMIT_SHA::7}" >> "$GITHUB_OUTPUT"
+          SERVICE: ${{ matrix.service }}
+        run: |
+          version="$(python3 -c "import xml.etree.ElementTree as E; print(E.parse('pom.xml').getroot().find('{http://maven.apache.org/POM/4.0.0}version').text)")"
+          sha="sha-${COMMIT_SHA::7}"
+          if [[ "${PUBLISH}" == "true" ]]; then
+            image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/medhead-${SERVICE}"
+            tags="${image}:${sha}"
+            # Une version -SNAPSHOT ne vient que de develop, une version finale que de main :
+            # develop ne peut pas écraser l'image d'une release.
+            if [[ "${GITHUB_REF}" == "refs/heads/develop" && "${version}" == *-SNAPSHOT ]] \
+              || [[ "${GITHUB_REF}" == "refs/heads/main" && "${version}" != *-SNAPSHOT ]]; then
+              tags="${tags},${image}:${version}"
+            else
+              echo "Étiquette ${version} non posée depuis ${GITHUB_REF} (seulement ${sha})"
+            fi
+          else
+            tags="medhead/${SERVICE}:${sha}"
+          fi
+          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+          echo "revision=${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "Étiquettes : ${tags}"
 
-      # Build seul : la publication dans GHCR arrive avec la story 1.5.
+      - name: Connexion à GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Build seul sur les autres branches et en PR ; build et publication sur develop et main.
       - name: Build de l'image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
-          push: false
-          tags: medhead/${{ matrix.service }}:${{ steps.tag.outputs.sha }}
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.tags.outputs.revision }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
