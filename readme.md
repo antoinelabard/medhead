@@ -20,7 +20,11 @@ Builder et tester hors conteneur (JDK 25, Node ≥ 22.22.3, `.nvmrc` : 24) :
 
 ```bash
 ./mvnw -B verify
-cd frontend && npm ci && npm test -- --watch=false && npm run build
+cd frontend && npm ci && npm run test:ci && npm run build
 ```
 
 Le code serveur et le client Angular sont générés depuis `contracts/openapi/medhead-api.yaml` à chaque build (`./mvnw`, `npm test`, `npm run build`, `npm start`) ; ils ne sont pas versionnés.
+
+## Intégration continue
+
+Chaque push et chaque pull request, sur toute branche, lancent le workflow `CI` (`.github/workflows/ci.yml`) : jobs **Tests Java** (`./mvnw -B verify`), **Tests Angular** (`npm ci`, `npm run test:ci`, `npm run build`) puis **Image** de chaque service, construites seulement si les tests passent. Les rapports JUnit sont résumés sur la page de l'exécution (onglet Actions) et téléchargeables en artefacts `java-test-reports` et `frontend-test-reports`.
