@@ -13,7 +13,7 @@ describe('App', () => {
     fixture.detectChanges();
 
     const element: HTMLElement = fixture.nativeElement;
-    expect(element.querySelector('h1')?.textContent).toBe('MedHead');
+    expect(element.querySelector('h1')?.textContent).toBe('Volontairement faux');
     expect(element.querySelector('app-specialty-list')).not.toBeNull();
     TestBed.inject(HttpTestingController).expectOne('/api/v1/specialties').flush([]);
   });
