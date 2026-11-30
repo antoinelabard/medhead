@@ -28,3 +28,5 @@ Le code serveur et le client Angular sont générés depuis `contracts/openapi/m
 ## Intégration continue
 
 Chaque push et chaque pull request, sur toute branche, lancent le workflow `CI` (`.github/workflows/ci.yml`) : jobs **Tests Java** (`./mvnw -B verify`), **Tests Angular** (`npm ci`, `npm run test:ci`, `npm run build`) puis **Image** de chaque service, construites seulement si les tests passent. Les rapports JUnit sont résumés sur la page de l'exécution (onglet Actions) et téléchargeables en artefacts `java-test-reports` et `frontend-test-reports`.
+
+`main` et `develop` sont protégées par le ruleset versionné `.github/rulesets/gitflow.json` : PR obligatoire, checks `Tests Java`, `Tests Angular`, `Image frontend` et `Image recommendation-service` requis, ni push forcé ni suppression, aucun contournement (administrateurs compris). Un administrateur l'applique ou le met à jour avec `.github/rulesets/apply.sh`.
