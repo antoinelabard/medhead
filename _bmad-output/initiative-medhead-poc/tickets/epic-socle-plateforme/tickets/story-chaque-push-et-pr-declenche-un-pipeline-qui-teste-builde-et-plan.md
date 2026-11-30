@@ -3,14 +3,14 @@ title: 'Chaque push et PR déclenche un pipeline qui teste, builde et publie ses
 type: chore
 ticket: '2'
 created: '2026-11-30'
-status: in-progress
+status: built
 baseline_revision: 'ec89f825e94ee1770ede168e39c5675de618f5bd'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/initiative-medhead-poc/tickets/epic-socle-plateforme/epic-socle-plateforme.md'
@@ -55,10 +55,10 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `.github/workflows/ci.yml` -- workflow `CI` : déclencheurs `push` (toutes branches) et `pull_request`, `concurrency` par référence avec annulation, `permissions: contents: read` ; job `java-tests` (setup-java Temurin 25 avec cache Maven, `./mvnw -B verify`, artefact `java-test-reports`, résumé JUnit) ; job `frontend-tests` (setup-java pour le générateur, setup-node depuis `.nvmrc` avec cache npm, `npm ci`, tests avec reporter JUnit vers `frontend/test-results/junit.xml`, `npm run build`, artefact `frontend-test-reports`, résumé JUnit) ; job `images` (`needs` des deux, matrice `frontend` / `recommendation-service`, Buildx, build sans push étiqueté `medhead/<service>:sha-<court>`, cache `type=gha`) -- pipeline.
-- [ ] `frontend/angular.json` ou `frontend/package.json` -- script ou options du builder `test` produisant `test-results/junit.xml` en plus de la sortie console, sans changer le comportement de `npm test` en local -- rapport Vitest.
-- [ ] `frontend/.gitignore`, `.dockerignore` -- ignorer `test-results/` -- pas de rapport versionné ni copié dans l'image.
-- [ ] `readme.md` -- une ligne « Intégration continue » : déclencheurs, jobs, où trouver les rapports (le readme complet est la story 1.7).
+- [x] `.github/workflows/ci.yml` -- workflow `CI` : déclencheurs `push` (toutes branches) et `pull_request`, `concurrency` par référence avec annulation, `permissions: contents: read` ; job `java-tests` (setup-java Temurin 25 avec cache Maven, `./mvnw -B verify`, artefact `java-test-reports`, résumé JUnit) ; job `frontend-tests` (setup-java pour le générateur, setup-node depuis `.nvmrc` avec cache npm, `npm ci`, tests avec reporter JUnit vers `frontend/test-results/junit.xml`, `npm run build`, artefact `frontend-test-reports`, résumé JUnit) ; job `images` (`needs` des deux, matrice `frontend` / `recommendation-service`, Buildx, build sans push étiqueté `medhead/<service>:sha-<court>`, cache `type=gha`) -- pipeline.
+- [x] `frontend/angular.json` ou `frontend/package.json` -- script ou options du builder `test` produisant `test-results/junit.xml` en plus de la sortie console, sans changer le comportement de `npm test` en local -- rapport Vitest.
+- [x] `frontend/.gitignore`, `.dockerignore` -- ignorer `test-results/` -- pas de rapport versionné ni copié dans l'image.
+- [x] `readme.md` -- une ligne « Intégration continue » : déclencheurs, jobs, où trouver les rapports (le readme complet est la story 1.7).
 
 **Acceptance Criteria:**
 - Given la PR de cette story, when elle est ouverte, then l'onglet Actions montre les jobs tests Java, tests Angular et images, tous verts.
@@ -67,9 +67,25 @@ context:
 
 ## Implementation Notes
 
+- Rapport Vitest : script `test:ci` (`ng test --watch=false --reporters=default --reporters=junit --output-file=test-results/junit.xml`, avec `pretest:ci`) ; `npm test` local inchangé. `test-results/` ignoré par `frontend/.gitignore` et `.dockerignore`.
+- `concurrency` groupé par workflow, événement et référence : un push et la PR de la même branche ne s'annulent pas entre eux ; deux pushes successifs, si.
+- Résumés par `mikepenz/action-junit-report` en `annotate_only` + `job_summary` (pas de permission `checks: write`), `require_tests: true` pour qu'un rapport vide fasse échouer le job.
+- Images : build par matrice sans push, étiquette `medhead/<service>:sha-<court>`, cache `type=gha` par service.
+- Vérifié le 2026-11-30 : `actionlint` 1.7.12 sans erreur ; PR #5, exécution 46401914199 : 4 jobs verts, résumés « 18 tests Java » et « 5 tests Angular », artefacts `java-test-reports` et `frontend-test-reports`. Branche jetable avec un test Vitest cassé (exécution 46402408520) : Tests Angular rouge (1 échec), rapports publiés, images sautées. Branche jetable avec deux pushes rapprochés (46402627989 annulée) puis Dockerfile frontend cassé (46402652964) : Image frontend rouge, tests et autre image verts. Branches jetables supprimées.
+- Cosmétique : un job de matrice sauté s'affiche « Image ${{ matrix.service }} » (la matrice n'est pas développée quand le job est sauté).
+
 ## Plan Change Log
 
 ## Review Triage Log
+
+| # | Lens | Location | Finding | Verdict | Route | Evidence |
+|---|------|----------|---------|---------|-------|----------|
+| 1 | quick | plan `## Verification` | `npm test` ne produit pas `junit.xml` (c'est `test:ci`) | low | rejected | Correctif = édition du plan de ce build (règle de tri). |
+| 2 | quick | `readme.md` bloc local | Le readme local dit `npm test` alors que la CI lance `npm run test:ci` | low | patch | Readme aligné sur `npm run test:ci`. |
+| 3 | quick | `ci.yml` étapes de rapport | `if: !cancelled()` au lieu du `if: always()` de la matrice figée | low | patch | Même effet sur échec ; aligné sur `always()`. |
+| 4 | quick | `ci.yml` job `images`, étiquette | En PR, `GITHUB_SHA` est le commit de fusion temporaire | low | patch | Étiquette depuis `github.event.pull_request.head.sha \|\| github.sha`. |
+| 5 | quick | `ci.yml` job `images`, nom | Job sauté au nom littéral, compté réussi pour les checks requis | medium | defer | Ne nuit qu'à la story 1.6 ; consigné dans `deferred-work.md`. |
+| 6 | quick | `ci.yml` job `frontend-tests` | Client généré 3 fois, jar du générateur retéléchargé à chaque exécution | low | rejected | Identique au local ; `cache: maven` ne couvre pas ce jar, un cache dédié ajoute de la complexité. |
 
 ## Design Notes
 
