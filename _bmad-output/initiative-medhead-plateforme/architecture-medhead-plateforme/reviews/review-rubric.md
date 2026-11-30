@@ -1,7 +1,7 @@
 # Revue — Architecture Spine Plateforme MedHead (rubrique + réconciliation)
 
-- Document revu : `architecture-meadhead-plateforme.md` (status: draft, 2026-11-23)
-- Entrées confrontées : `initiative-meadhead-plateforme.md` (R1–R6), `initiative-meadhead-poc.md` (R1–R15, Constraints, Boundaries, Notes), `initiative-socle-production.md`, `.memlog.md`
+- Document revu : `architecture-medhead-plateforme.md` (status: draft, 2026-11-23)
+- Entrées confrontées : `initiative-medhead-plateforme.md` (R1–R6), `initiative-medhead-poc.md` (R1–R15, Constraints, Boundaries, Notes), `initiative-socle-production.md`, `.memlog.md`
 - Date de revue : 2026-11-23
 
 ## Verdict

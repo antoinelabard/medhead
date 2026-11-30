@@ -13,8 +13,8 @@ review_source: pinned
 lenses_ran: [quick]
 review_loop_iteration: 0
 context:
-  - '{project-root}/_bmad-output/initiative-meadhead-plateforme/architecture-meadhead-plateforme/architecture-meadhead-plateforme.md'
-  - '{project-root}/_bmad-output/initiative-meadhead-poc/tickets/epic-socle-plateforme/epic-socle-plateforme.md'
+  - '{project-root}/_bmad-output/initiative-medhead-plateforme/architecture-medhead-plateforme/architecture-medhead-plateforme.md'
+  - '{project-root}/_bmad-output/initiative-medhead-poc/tickets/epic-socle-plateforme/epic-socle-plateforme.md'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

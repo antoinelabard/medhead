@@ -6,7 +6,7 @@ sources:
   - specs/Principes_de_l_architecture.md
   - specs/Document_de_definition_de_l_architecture.md
 companions:
-  - _bmad-output/initiative-meadhead-plateforme/architecture-meadhead-plateforme/architecture-meadhead-plateforme.md
+  - _bmad-output/initiative-medhead-plateforme/architecture-medhead-plateforme/architecture-medhead-plateforme.md
 risk: medium
 ---
 
@@ -14,7 +14,7 @@ risk: medium
 
 ## Description
 
-Initiative parente de deux initiatives construites l'une après l'autre. La première, `initiative-meadhead-poc`, livre la preuve de concept demandée par le comité d'architecture, sans changement de périmètre. La seconde, `initiative-socle-production`, prolonge son socle (epic 1) en un environnement prêt pour la production : passerelle API, service IAM, base de données redondante avec sauvegardes et réplicas en lecture, supervision par Grafana et Graylog, et un modèle documenté pour ajouter des microservices. L'objectif est que les développements continuent après la validation de la PoC, avec de nouvelles fonctionnalités, dans une architecture microservices cadrée côté DevOps.
+Initiative parente de deux initiatives construites l'une après l'autre. La première, `initiative-medhead-poc`, livre la preuve de concept demandée par le comité d'architecture, sans changement de périmètre. La seconde, `initiative-socle-production`, prolonge son socle (epic 1) en un environnement prêt pour la production : passerelle API, service IAM, base de données redondante avec sauvegardes et réplicas en lecture, supervision par Grafana et Graylog, et un modèle documenté pour ajouter des microservices. L'objectif est que les développements continuent après la validation de la PoC, avec de nouvelles fonctionnalités, dans une architecture microservices cadrée côté DevOps.
 
 ## Outcome
 
@@ -22,7 +22,7 @@ Les équipes MedHead peuvent ajouter de nouvelles fonctionnalités en microservi
 
 ## Requirements
 
-- R1 (exigences ; Decision 2026-11-16): la PoC du système d'intervention d'urgence est livrée et validée selon `initiative-meadhead-poc`.
+- R1 (exigences ; Decision 2026-11-16): la PoC du système d'intervention d'urgence est livrée et validée selon `initiative-medhead-poc`.
 - R2 (Decision 2026-11-16 ; dda §Architecture cible): un point d'entrée unique route le trafic web vers les services, termine TLS et limite le débit ; un service n'est joignable de l'extérieur que par lui.
 - R3 (Decision 2026-11-16 ; principes C3): un service IAM OIDC authentifie les utilisateurs et porte rôles et permissions ; un appel sans le rôle requis est refusé par le service.
 - R4 (Decision 2026-11-16 ; principes B1): les données ont des sauvegardes automatisées dont la restauration est testée, une redondance qui survit à la perte d'un nœud, et des réplicas en lecture seule qui servent les lectures sans charger le primaire.
@@ -37,7 +37,7 @@ Les équipes MedHead peuvent ajouter de nouvelles fonctionnalités en microservi
 
 ## Done when
 
-- La PoC est validée selon le `Done when` de `initiative-meadhead-poc`.
+- La PoC est validée selon le `Done when` de `initiative-medhead-poc`.
 - L'API de recommandation tourne derrière la passerelle, authentifiée par l'IAM, sur une base redondante, et apparaît dans Grafana et Graylog.
 - Une restauration de sauvegarde et la perte du nœud primaire sont démontrées sans perte de données validées.
 - Un service d'exemple est ajouté en suivant le modèle documenté, sans modifier les services existants.
@@ -53,8 +53,8 @@ Les équipes MedHead peuvent ajouter de nouvelles fonctionnalités en microservi
 - exigences — specs/Exigences_pour_le_developpement_de_la_PoC.md, section Exigences
 - principes — specs/Principes_de_l_architecture.md, B1, C3, C4
 - dda — specs/Document_de_definition_de_l_architecture.md, Objectifs, Architecture cible
-- initiative — _bmad-output/initiative-meadhead-poc/initiative-meadhead-poc.md
-- architecture — _bmad-output/initiative-meadhead-plateforme/architecture-meadhead-plateforme/architecture-meadhead-plateforme.md, AD-1 à AD-18 (adopté comme compagnon)
+- initiative — _bmad-output/initiative-medhead-poc/initiative-medhead-poc.md
+- architecture — _bmad-output/initiative-medhead-plateforme/architecture-medhead-plateforme/architecture-medhead-plateforme.md, AD-1 à AD-18 (adopté comme compagnon)
 
 ## Notes
 

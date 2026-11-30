@@ -1,7 +1,7 @@
 ---
 type: epic
 title: "L'API recommande l'hôpital compétent le plus proche par la route et réserve un lit"
-parent: initiative-meadhead-poc
+parent: initiative-medhead-poc
 covers: [R1, R2, R3, R4, R6, R7, R12, R13, R14]
 sources: []
 companions: []
@@ -36,5 +36,5 @@ Un appelant authentifié obtient la recommandation correcte du scénario de réf
 
 ## References
 
-- parent — _bmad-output/initiative-meadhead-poc/initiative-meadhead-poc.md, Requirements R1–R4, R6, R7, R12–R14
+- parent — _bmad-output/initiative-medhead-poc/initiative-medhead-poc.md, Requirements R1–R4, R6, R7, R12–R14
 - nhs — specs/Données_de_référence_sur_les_spécialités_NHS.md

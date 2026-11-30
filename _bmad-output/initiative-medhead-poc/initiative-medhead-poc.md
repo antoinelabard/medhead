@@ -8,10 +8,10 @@ sources:
   - specs/Principes_de_l_architecture.md
   - specs/Declaration_des_travaux_d_architecture.md
   - specs/Document_de_definition_de_l_architecture.md
-  - _bmad-output/initiative-meadhead-plateforme/initiative-meadhead-plateforme.md
+  - _bmad-output/initiative-medhead-plateforme/initiative-medhead-plateforme.md
 companions:
   - specs/Données_de_référence_sur_les_spécialités_NHS.md
-  - _bmad-output/initiative-meadhead-plateforme/architecture-meadhead-plateforme/architecture-meadhead-plateforme.md
+  - _bmad-output/initiative-medhead-plateforme/architecture-medhead-plateforme/architecture-medhead-plateforme.md
 risk: medium
 ---
 
@@ -87,7 +87,7 @@ Le comité d'architecture dispose d'une preuve fonctionnelle et mesurée qu'un s
 - principes — specs/Principes_de_l_architecture.md, A3, B1 à B6, C3, C4
 - déclaration — specs/Declaration_des_travaux_d_architecture.md, Simplifications suggérées, Contenu de l'architecture, Prise en charge du continuum
 - dda — specs/Document_de_definition_de_l_architecture.md, Contraintes, Limites, Analyse de l'écart
-- architecture — _bmad-output/initiative-meadhead-plateforme/architecture-meadhead-plateforme/architecture-meadhead-plateforme.md, AD-1 à AD-18 (adopté comme compagnon)
+- architecture — _bmad-output/initiative-medhead-plateforme/architecture-medhead-plateforme/architecture-medhead-plateforme.md, AD-1 à AD-18 (adopté comme compagnon)
 
 ## Notes
 
@@ -100,7 +100,7 @@ Le comité d'architecture dispose d'une preuve fonctionnelle et mesurée qu'un s
 - Decision: 2026-11-16 — dépôt d'architecture séparé pour les documents et le reporting.
 - Decision: 2026-11-16 — pas d'échéance fixe.
 - Decision: 2026-11-16 — confirmés : Spring Boot ; hôpitaux fictifs incluant les trois du scénario ; objectifs métier (90 %, 18,25 → 12 min) non mesurés par la PoC, discutés dans le reporting ; tests de charge JMeter contre l'image Docker ; présentation au comité hors backlog.
-- Decision: 2026-11-23 — la PoC s'inscrit sous `initiative-meadhead-plateforme` ; supervision de performance (Prometheus, Grafana) ajoutée (R15), la preuve reste le rapport JMeter.
+- Decision: 2026-11-23 — la PoC s'inscrit sous `initiative-medhead-plateforme` ; supervision de performance (Prometheus, Grafana) ajoutée (R15), la preuve reste le rapport JMeter.
 - Decision: 2026-11-23 — découpage en 5 epics approuvé ; sécurité intégrée aux epics 2 et 3 ; tenue en charge en epic séparé (R8, R15) ; dépôt d'architecture rattaché à l'epic 5.
 - Decision: 2026-11-23 — le test de charge se lance hors CI ; chaque epic écrit sa propre section du readme, pour éviter les collisions entre les epics 3 et 4.
 - Decision: 2026-11-23 — hôpitaux fictifs situés dans le Grand Londres, zone de l'extrait OSRM (architecture AD-8) ; remplace « au Royaume-Uni ».
