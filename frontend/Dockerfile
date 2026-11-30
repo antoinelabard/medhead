@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.29.0
 # Contexte de build : racine du dépôt (le client est généré depuis contracts/openapi).
 
 FROM openapitools/openapi-generator-cli:v7.27.0 AS api-client

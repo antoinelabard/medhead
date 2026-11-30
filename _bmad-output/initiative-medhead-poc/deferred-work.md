@@ -4,3 +4,14 @@
 - source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-socle-plateforme/tickets/story-kafka-demarre-avec-ses-cinq-topics-declares-plan.md`
   summary: Épingler la version du frontend BuildKit (`# syntax=docker/dockerfile:1` → version exacte) dans tous les Dockerfile.
   evidence: `docker/dockerfile:1` est une étiquette mouvante, contraire à « versions exactes épinglées » ; motif présent dans les quatre Dockerfile depuis la story 1.1 (relevé en revue de la story 1.4).
+
+## Traités
+
+Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiées).
+
+- entry: « Pour la story 1.6, exiger les checks `Tests Java` et `Tests Angular` … » (source : story 1.2)
+  resolution: traité par la story 1.6 — le ruleset `gitflow-main-develop` exige `Tests Java` et `Tests Angular` directement, en plus des checks d'images.
+  resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-socle-plateforme/tickets/story-main-et-develop-n-acceptent-que-des-pr-a-ci-verte-plan.md` ; constaté dans `story-refactor-sweep-plan.md`
+- entry: « Épingler la version du frontend BuildKit … » (source : story 1.4)
+  resolution: traité — `# syntax=docker/dockerfile:1.29.0` dans les quatre Dockerfile, version résolue par BuildKit.
+  resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-socle-plateforme/tickets/story-refactor-sweep-plan.md`

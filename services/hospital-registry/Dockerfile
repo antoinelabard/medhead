@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.29.0
 # Contexte de build : racine du dépôt (POM parent et wrapper Maven).
 
 # Extrait les seuls pom.xml de tous les modules : la couche des dépendances reste en cache
