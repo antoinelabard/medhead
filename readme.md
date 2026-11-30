@@ -1,34 +1,223 @@
 # MedHead
 
-Plateforme MedHead : PoC d'intervention d'urgence.
+Plateforme MedHead : preuve de concept (PoC) d'un service d'intervention d'urgence qui recommande l'hôpital compétent le plus proche et y réserve un lit. Microservices Java (Spring Boot, architecture hexagonale) pilotés par les événements (Kafka), page Angular, le tout livré en conteneurs.
+
+## Sommaire
+
+- [Prérequis](#prérequis)
+- [Démarrer la PoC](#démarrer-la-poc)
+- [Organisation du dépôt](#organisation-du-dépôt)
+- [Développer et tester](#développer-et-tester)
+- [Intégration continue et images](#intégration-continue-et-images)
+- [Contribuer : workflow Gitflow](#contribuer--workflow-gitflow)
+- [Dépannage](#dépannage)
+- [Fonctionnalités par epic](#fonctionnalités-par-epic)
+
+## Prérequis
+
+| Pour… | Il faut |
+| --- | --- |
+| Lancer la PoC | Docker avec Compose, rien d'autre |
+| Builder et tester hors conteneur | JDK 25 et Node ≥ 22.22.3 (24 recommandé, version de `frontend/.nvmrc`) |
+| Proposer un changement | Git et un compte GitHub ayant accès au dépôt ; `gh` (facultatif) |
+
+Maven n'a pas besoin d'être installé : le dépôt fournit le wrapper `./mvnw`, qui télécharge une version épinglée et vérifiée.
 
 ## Démarrer la PoC
-
-Prérequis : Docker avec Compose. Rien d'autre n'est nécessaire pour lancer la PoC.
 
 ```bash
 docker compose --profile app up -d --build --wait
 ```
 
-Ouvrir <https://localhost> et accepter le certificat auto-signé : la liste des spécialités NHS s'affiche.
+Ouvrir <https://localhost> et accepter le certificat auto-signé : la liste des spécialités NHS s'affiche, regroupée par groupe.
 
-- Le certificat TLS de développement est généré au premier démarrage par le service `edge-cert`, dans le volume `edge-certs` (jamais versionné). Pour le régénérer : `docker compose --profile app down -v`.
-- Seul `edge` publie un port, 443 par défaut. Si ce port est pris ou interdit (Docker rootless), copier `.env.example` en `.env` et définir `MEDHEAD_EDGE_PORT=8443`, puis ouvrir <https://localhost:8443>.
-- L'API est servie sous `/api/v1/…` ; Actuator n'est pas exposé ; les services n'ont aucune sortie hors de Docker.
-- `hospital-registry` démarre avec les autres services (squelette sans API pour l'instant, non routé par `edge`).
-- Kafka (KRaft, un nœud) n'est joignable que sur le réseau interne `backend`. Les topics sont déclarés une seule fois dans `infra/kafka/topics.yaml` ; le service ponctuel `kafka-init` les crée ou aligne leur configuration (sans reconstruire d'image : le fichier est monté) avant le démarrage des services, et échoue si le nombre de partitions d'un topic existant a changé (créer alors un topic `.v<n+1>`).
+Arrêter : `docker compose --profile app down` (ajouter `-v` pour effacer aussi les volumes : certificat et données Kafka).
 
-Builder et tester hors conteneur (JDK 25, Node ≥ 22.22.3, `.nvmrc` : 24) :
+Ce que la commande démarre :
+
+| Service | Rôle | Joignable depuis l'hôte |
+| --- | --- | --- |
+| `edge-cert` | génère au premier démarrage le certificat TLS de développement dans le volume `edge-certs` (jamais versionné), puis s'arrête | non |
+| `edge` | point d'entrée nginx en TLS : `/` vers `frontend`, `/api/` vers `recommendation-service` | oui, port 443 |
+| `frontend` | page Angular servie en statique | via `edge` |
+| `recommendation-service` | API REST (`/api/v1/…`) | via `edge` |
+| `hospital-registry` | futur seul écrivain des données hospitalières (squelette, sans API pour l'instant) | non |
+| `kafka` | bus d'événements (KRaft, un nœud, auto-création des topics désactivée) | non |
+| `kafka-init` | crée ou aligne les topics de `infra/kafka/topics.yaml`, puis s'arrête ; les services l'attendent | non |
+
+Seul `edge` publie un port. Actuator (sondes et métriques, port 8081 de chaque service Java) n'est jamais routé par `edge`, et les services du réseau `backend` n'ont aucune sortie hors de Docker.
+
+Configuration : copier `.env.example` en `.env` (non versionné) pour surcharger les valeurs par défaut, par exemple `MEDHEAD_EDGE_PORT` (port HTTPS publié) ou `MEDHEAD_IMAGE_TAG` (étiquette des images construites localement, jamais `latest`). Les services sont configurés uniquement par des variables `MEDHEAD_<SERVICE>_<CLÉ>`.
+
+Topics Kafka : ils sont déclarés une seule fois dans `infra/kafka/topics.yaml`, monté dans `kafka-init` ; une modification s'applique au prochain démarrage, sans reconstruire d'image. `kafka-init` n'écrit que l'écart de configuration et échoue si le nombre de partitions ou le facteur de réplication d'un topic existant change : ils ne changent jamais, il faut alors créer un topic `.v<n+1>`.
+
+## Organisation du dépôt
+
+```text
+contracts/
+  openapi/medhead-api.yaml   contrat REST, source de vérité du code serveur et du client Angular
+  reference/                 référentiel des spécialités NHS (specialties.json)
+services/
+  recommendation-service/    service Spring Boot (domain/ application/ adapters/{in,out}/)
+  hospital-registry/         service Spring Boot, même structure
+frontend/                    application Angular, image nginx statique
+infra/
+  edge/                      configuration nginx et script du certificat de développement
+  kafka/                     topics.yaml, script et image de kafka-init
+.github/
+  workflows/ci.yml           pipeline
+  rulesets/                  protections de main et develop (gitflow.json, apply.sh)
+compose.yaml                 démarrage de la PoC
+pom.xml, mvnw                POM parent (versions épinglées) et wrapper Maven
+specs/                       exigences et documents d'architecture de référence (dont la table des spécialités NHS)
+_bmad-output/                initiatives, architecture et arbre des tickets (epics, stories et leurs plans)
+_bmad/, .claude/, .agents/   outillage BMad et configuration des agents
+```
+
+Chaque service Java suit l'architecture hexagonale : `domain` ne dépend que de Java, `application` porte les cas d'usage et les ports, les adaptateurs dépendent de l'application et jamais les uns des autres. Un test ArchUnit (`ArchitectureTest`) le vérifie dans chaque service.
+
+Le code serveur Spring et le client Angular sont générés depuis `contracts/openapi/medhead-api.yaml` à chaque build et ne sont pas versionnés : modifier le contrat suffit pour changer les deux.
+
+## Développer et tester
+
+Tous les tests, depuis la racine du dépôt :
 
 ```bash
 ./mvnw -B verify
 cd frontend && npm ci && npm run test:ci && npm run build
 ```
 
-Le code serveur et le client Angular sont générés depuis `contracts/openapi/medhead-api.yaml` à chaque build (`./mvnw`, `npm test`, `npm run build`, `npm start`) ; ils ne sont pas versionnés.
+| Commande | Effet |
+| --- | --- |
+| `./mvnw -B verify` | build et tests Java de tous les modules (JUnit, ArchUnit, contrat OpenAPI) ; rapports dans `services/*/target/surefire-reports/` |
+| `npm ci` (dans `frontend/`) | installe les dépendances et génère le client OpenAPI |
+| `npm run test:ci` | tests Vitest une fois, avec rapport JUnit dans `frontend/test-results/` |
+| `npm test` | tests Vitest en mode surveillance |
+| `npm run build` | build de production dans `frontend/dist/` |
 
-## Intégration continue
+Développer sans Docker, dans deux terminaux ouverts à la racine du dépôt (chaque commande reste au premier plan) :
 
-Chaque push et chaque pull request, sur toute branche, lancent le workflow `CI` (`.github/workflows/ci.yml`) : jobs **Tests Java** (`./mvnw -B verify`), **Tests Angular** (`npm ci`, `npm run test:ci`, `npm run build`) puis **Image** de chaque service (`frontend`, `recommendation-service`, `hospital-registry`, `kafka-init`), construites seulement si les tests passent. Sur un push vers `develop` ou `main` (merge d'une PR), chaque image est publiée dans GHCR sous `ghcr.io/<owner>/medhead-<service>`, étiquetée `sha-<court>` et avec la version du POM racine (jamais `latest`) : une version `-SNAPSHOT` n'est posée que depuis `develop`, une version finale que depuis `main` ; ailleurs, les images sont seulement construites. Les rapports JUnit sont résumés sur la page de l'exécution (onglet Actions) et téléchargeables en artefacts `java-test-reports` et `frontend-test-reports`.
+```bash
+# terminal 1 : le service, sur 8080 (API) et 8081 (Actuator)
+./mvnw -pl services/recommendation-service spring-boot:run
+```
 
-`main` et `develop` sont protégées par le ruleset versionné `.github/rulesets/gitflow.json` : PR obligatoire, checks `Tests Java`, `Tests Angular`, `Image frontend`, `Image recommendation-service`, `Image hospital-registry` et `Image kafka-init` requis, ni push forcé ni suppression, aucun contournement (administrateurs compris). Un administrateur l'applique ou le met à jour avec `.github/rulesets/apply.sh`.
+```bash
+# terminal 2 : le serveur de développement Angular, qui relaie /api vers localhost:8080 (frontend/proxy.conf.json)
+cd frontend && npm start
+```
+
+La page est alors sur <http://localhost:4200> ; les sondes du service sur <http://localhost:8081/actuator/health>.
+
+## Intégration continue et images
+
+Chaque push et chaque pull request, sur toute branche, lancent le workflow `CI` (`.github/workflows/ci.yml`) :
+
+1. **Tests Java** : `./mvnw -B verify`.
+2. **Tests Angular** : `npm ci`, `npm run test:ci`, `npm run build`.
+3. **Image** de chaque service (`frontend`, `recommendation-service`, `hospital-registry`, `kafka-init`), construite seulement si les deux jobs de tests passent.
+
+Les rapports JUnit sont résumés sur la page de l'exécution (onglet Actions) et téléchargeables en artefacts `java-test-reports` et `frontend-test-reports`, même quand un test échoue.
+
+Sur un push vers `develop` ou `main` (merge d'une PR), chaque image est publiée dans GHCR sous `ghcr.io/<owner>/medhead-<service>`, étiquetée `sha-<court>` et avec la version du POM racine, jamais `latest`. Une version `-SNAPSHOT` n'est posée que depuis `develop`, une version finale que depuis `main`. Ailleurs, les images sont seulement construites.
+
+## Contribuer : workflow Gitflow
+
+### Branches
+
+| Branche | Rôle | Part de | Fusionne dans |
+| --- | --- | --- | --- |
+| `main` | versions publiées | — | — |
+| `develop` | intégration continue des changements | `main` | — |
+| `feature/<sujet>` | fonctionnalité, story | `develop` | `develop` |
+| `fix/<sujet>` | correction d'anomalie | `develop` | `develop` |
+| `docs/<sujet>`, `chore/<sujet>` | documentation, maintenance | `develop` | `develop` |
+| `release/x.y.z` | préparation d'une version | `develop` | `main`, puis `develop` |
+| `hotfix/x.y.z` | correction urgente d'une version publiée | `main` | `main`, puis `develop` |
+
+Nommer `<sujet>` en kebab-case, préfixé par le numéro d'issue ou de story quand il existe : `feature/story-1-3-hospital-registry`, `fix/42-tri-des-hopitaux`.
+
+### Commits
+
+Format [Conventional Commits](https://www.conventionalcommits.org/fr/), message en français : `feat:`, `fix:`, `docs:`, `ci:`, `chore:`, `refactor:`, `test:`. Exemple : `feat: démarrer Kafka avec ses cinq topics déclarés`.
+
+### Proposer un changement
+
+```bash
+git switch develop && git pull
+git switch -c feature/<sujet>
+# … modifications, tests verts en local …
+git push -u origin feature/<sujet>
+gh pr create --base develop
+```
+
+Une PR vers `develop` (ou `main` pour une release ou un hotfix) ne peut être fusionnée que si les checks requis sont verts.
+
+### Protections de `main` et `develop`
+
+Le ruleset versionné `.github/rulesets/gitflow.json` impose sur les deux branches :
+
+- PR obligatoire, aucun push direct ;
+- checks requis : `Tests Java`, `Tests Angular`, `Image frontend`, `Image recommendation-service`, `Image hospital-registry`, `Image kafka-init` ;
+- ni push forcé ni suppression, aucun contournement (administrateurs compris).
+
+Un administrateur l'applique ou le met à jour avec `.github/rulesets/apply.sh` (prérequis : `gh` authentifié et `jq`). Le script envoie le `gitflow.json` de la branche courante : le lancer depuis une branche à jour, sinon il retire les checks ajoutés depuis. Un nouveau job requis s'ajoute dans le même changement que le job lui-même.
+
+### Release et hotfix
+
+Release, depuis `develop` à jour :
+
+```bash
+git switch -c release/0.1.0
+./mvnw -B org.codehaus.mojo:versions-maven-plugin:2.25.3:set -DnewVersion=0.1.0 -DprocessAllModules=true -DgenerateBackupPoms=false
+git commit -am "chore: version 0.1.0"
+git push -u origin release/0.1.0
+gh pr create --base main
+```
+
+Après le merge dans `main` (qui publie les images `0.1.0`), fusionner `main` dans `develop` par une PR, puis passer `develop` à la version suivante (`0.2.0-SNAPSHOT`) avec la même commande, dans une PR `chore/`.
+
+Hotfix : même démarche depuis `main` (`hotfix/0.1.1`, version `0.1.1`), PR vers `main`. Puis reporter `main` dans `develop` par une PR en **gardant la version `-SNAPSHOT` de `develop`** dans les trois POM (résoudre le conflit en faveur de `develop`) : avec une version finale, `develop` ne publierait plus son étiquette de version.
+
+La version du POM racine est la seule source de version du dépôt : la commande ci-dessus met à jour le POM racine et le `<parent>` de chaque module.
+
+## Dépannage
+
+| Symptôme | Cause et solution |
+| --- | --- |
+| `Detected JDK … is version 21 … not in the allowed range [25,)` | La règle `requireJavaVersion` du `maven-enforcer-plugin` (`pom.xml`) exige Java 25, et Maven tourne sur un autre JDK. Installer un JDK 25 (par exemple Temurin 25) et pointer `JAVA_HOME` dessus : `export JAVA_HOME=/chemin/vers/jdk-25` puis `export PATH="$JAVA_HOME/bin:$PATH"` (à ajouter à `~/.bashrc` pour le rendre permanent). Vérifier avec `java -version`. |
+| Le port 443 est pris, ou refusé avec Docker rootless | Dans `.env`, définir `MEDHEAD_EDGE_PORT=8443`, puis ouvrir <https://localhost:8443>. |
+| Avertissement de certificat dans le navigateur | Normal : certificat auto-signé de développement. Pour le régénérer : `docker compose --profile app down -v`. |
+| `kafka-init` échoue et les services Java ne démarrent pas | Lire `docker compose logs kafka-init` : un topic existant a un autre nombre de partitions ou facteur de réplication que `topics.yaml`. Revenir à la déclaration, ou créer un topic `.v<n+1>`. |
+| Job **Tests Angular** rouge avec « Request failed with status code 429 » | Limitation de débit de Maven Central pendant le téléchargement du générateur OpenAPI par `npm ci`. Relancer le job. |
+| `ng test` ou `ng build` refuse la version de Node (`npm ci` n'affiche qu'un avertissement `EBADENGINE`) | Angular CLI exige Node ≥ 22.22.3. Utiliser la version de `frontend/.nvmrc` (24) : `nvm install` puis `nvm use` dans `frontend/`. |
+
+## Fonctionnalités par epic
+
+Chaque epic complète sa section quand il livre.
+
+### Socle de la plateforme
+
+Livré :
+
+- monodépôt Maven et Angular, versions épinglées, contrat OpenAPI et code généré des deux côtés ;
+- liste des spécialités NHS de bout en bout : `GET /api/v1/specialties` (`recommendation-service`) affichée par la page Angular, via `edge` en HTTPS ;
+- `recommendation-service` et `hospital-registry` en architecture hexagonale, sondes et métriques sur 8081, journaux ECS ;
+- Kafka et ses cinq topics déclarés (`kafka-init`) ;
+- pipeline GitHub Actions avec rapports de tests, publication des images dans GHCR, protections Gitflow de `main` et `develop`.
+
+### Recommandation d'hôpital
+
+À compléter : recommandation de l'hôpital compétent le plus proche par la route et réservation d'un lit.
+
+### Page de recherche
+
+À compléter : page Angular qui obtient la recommandation et l'affiche.
+
+### Tenue en charge
+
+À compléter : preuve et mesure de la tenue en charge de l'API.
+
+### Documentation et reporting
+
+À compléter : readme final et dépôt d'architecture avec le reporting.
