@@ -113,6 +113,8 @@ jobs:
             dockerfile: frontend/Dockerfile
           - service: recommendation-service
             dockerfile: services/recommendation-service/Dockerfile
+          - service: hospital-registry
+            dockerfile: services/hospital-registry/Dockerfile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
