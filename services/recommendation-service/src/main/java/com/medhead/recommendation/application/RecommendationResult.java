@@ -3,17 +3,26 @@ package com.medhead.recommendation.application;
 import com.medhead.recommendation.domain.NoHospitalReason;
 import com.medhead.recommendation.domain.Recommendation;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Issue d'une demande de recommandation : un hôpital, ou un refus explicite (AD-9).
  */
 public sealed interface RecommendationResult {
 
-    /** Un hôpital est recommandé. */
-    record Recommended(Recommendation recommendation) implements RecommendationResult {
+    /**
+     * Un hôpital est recommandé.
+     *
+     * @param recommendation       hôpital et distance
+     * @param recommendationId     identifiant repris par la demande de réservation
+     * @param reservationRequested vrai si la demande de réservation a été accusée par le bus dans le délai
+     */
+    record Recommended(Recommendation recommendation, UUID recommendationId, boolean reservationRequested)
+            implements RecommendationResult {
 
         public Recommended {
             Objects.requireNonNull(recommendation, "recommendation");
+            Objects.requireNonNull(recommendationId, "recommendationId");
         }
     }
 

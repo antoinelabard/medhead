@@ -4,6 +4,7 @@ import com.medhead.recommendation.adapters.out.routing.RoutingProperties;
 import com.medhead.recommendation.application.ListSpecialties;
 import com.medhead.recommendation.application.RecommendHospital;
 import com.medhead.recommendation.application.UpdateLocalView;
+import com.medhead.recommendation.application.port.BedReservationPublisher;
 import com.medhead.recommendation.application.port.SpecialtyCatalog;
 import com.medhead.recommendation.application.port.TravelDistancePort;
 import com.medhead.recommendation.domain.LocalHospitalView;
@@ -31,8 +32,9 @@ class ApplicationConfiguration {
     @Bean
     RecommendHospital recommendHospital(LocalHospitalView localHospitalView, TravelDistancePort travelDistancePort,
                                         SpecialtyCatalog specialtyCatalog, ServiceArea serviceArea,
-                                        RoutingProperties routing) {
+                                        BedReservationPublisher bedReservationPublisher, RoutingProperties routing) {
         return new RecommendHospital(localHospitalView, travelDistancePort, specialtyCatalog, serviceArea,
+                bedReservationPublisher, java.time.Clock.systemUTC(),
                 new RecommendHospital.Settings(routing.candidates(), routing.detourFactor()));
     }
 

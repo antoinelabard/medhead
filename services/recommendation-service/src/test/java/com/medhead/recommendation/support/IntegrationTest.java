@@ -35,6 +35,9 @@ public abstract class IntegrationTest {
         registry.add("medhead.recommendation-service.routing.url", IntegrationTest::osrmUrl);
         // Délai large en test : un premier appel à froid ne doit pas basculer sur le repli à vol d'oiseau.
         registry.add("medhead.recommendation-service.routing.timeout", () -> "5s");
+        // De même pour la publication : le premier envoi à froid ne doit pas répondre « non demandée ». Le délai
+        // réel de 50 ms est couvert par KafkaBedReservationPublisherTimeoutTest.
+        registry.add("medhead.recommendation-service.reservation.publish-timeout", () -> "5s");
     }
 
     /** Adresse du conteneur OSRM. */

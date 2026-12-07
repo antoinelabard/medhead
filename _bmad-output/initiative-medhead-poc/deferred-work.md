@@ -35,3 +35,7 @@ Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiée
 - source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-seul-un-appelant-authentifie-obtient-une-recommandation-plan.md`
   summary: Réserver le client Keycloak `medhead-load-test` (et son secret obligatoire) au profil `load`, comme le dit AD-10, ou amender AD-10.
   evidence: Le realm versionné importe `medhead-load-test` dans le profil `app`, et le readme s'en sert pour les démonstrations en ligne de commande ; le plan approuvé de la story 2.4 listait les deux clients, sans tracer l'écart avec AD-10 (« profil load seulement »). À trancher avec epic-tenue-en-charge, qui crée le profil `load`.
+
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-chaque-recommandation-publie-sa-demande-de-reservation-de-li-plan.md`
+  summary: La première demande de réservation après un démarrage dépasse les 50 ms et répond `not-requested` alors que l'événement est livré ; préchauffer aussi le chemin d'envoi (story 7, avec le préchauffage OSRM).
+  evidence: PoC du 2026-12-07 : première recommandation `not-requested` (TimeoutException, 0,41 s de réponse, OSRM froid compris) mais son événement est bien dans le topic ; les suivantes `requested` en 28 à 77 ms. Le préchauffage des métadonnées et l'identifiant de producteur étaient déjà en place (journaux) : reste le premier envoi à froid. Compromis d'AD-5 (la confirmation fait foi), mais réponse trompeuse à chaque redémarrage.

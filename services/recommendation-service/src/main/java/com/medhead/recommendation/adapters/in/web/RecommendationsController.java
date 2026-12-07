@@ -39,7 +39,7 @@ class RecommendationsController implements RecommendationsApi {
     public ResponseEntity<Recommendation> recommendHospital(RecommendationRequest request) {
         GeoPoint emergency = new GeoPoint(request.getLatitude(), request.getLongitude());
         return switch (recommendHospital.recommend(request.getSpecialty(), emergency)) {
-            case RecommendationResult.Recommended recommended -> ResponseEntity.ok(toDto(recommended.recommendation()));
+            case RecommendationResult.Recommended recommended -> ResponseEntity.ok(toDto(recommended));
             case RecommendationResult.UnknownSpecialty ignored -> throw refusal(UNKNOWN_SPECIALTY,
                     "Spécialité inconnue", "La spécialité demandée n'appartient pas au référentiel NHS.");
             case RecommendationResult.OutOfArea ignored -> throw refusal(LOCATION_OUT_OF_AREA,
@@ -48,12 +48,14 @@ class RecommendationsController implements RecommendationsApi {
         };
     }
 
-    private static Recommendation toDto(com.medhead.recommendation.domain.Recommendation recommendation) {
-        CandidateHospital hospital = recommendation.hospital();
-        return new Recommendation(
+    private static Recommendation toDto(RecommendationResult.Recommended recommended) {
+        CandidateHospital hospital = recommended.recommendation().hospital();
+        return new Recommendation(recommended.recommendationId(),
                 new RecommendedHospital(hospital.hospitalId(), hospital.name(), hospital.location().latitude(),
                         hospital.location().longitude(), hospital.availableBeds()),
-                recommendation.distanceMeters(), recommendation.degraded());
+                recommended.recommendation().distanceMeters(), recommended.recommendation().degraded(),
+                recommended.reservationRequested() ? Recommendation.ReservationEnum.REQUESTED
+                        : Recommendation.ReservationEnum.NOT_REQUESTED);
     }
 
     private static ErrorResponseException noHospitalAvailable(NoHospitalReason reason) {
