@@ -2,6 +2,7 @@ package com.medhead.registry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.medhead.registry.support.IntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -13,10 +14,11 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.RestClient;
 
 /**
- * Démarre le service réel et vérifie ses sondes et métriques sur le port de gestion, distinct du port applicatif.
+ * Démarre le service réel (PostgreSQL et Kafka en Testcontainers) et vérifie ses sondes et métriques sur le port
+ * de gestion, distinct du port applicatif ; la readiness inclut la base.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "management.server.port=0")
-class ManagementEndpointsTest {
+class ManagementEndpointsTest extends IntegrationTest {
 
     @LocalServerPort
     private int serverPort;

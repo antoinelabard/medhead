@@ -7,6 +7,19 @@ spring:
   threads:
     virtual:
       enabled: true
+  kafka:
+    bootstrap-servers: ${MEDHEAD_HOSPITAL_REGISTRY_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      # Producteur idempotent qui attend l'accusé de tous les réplicas (AD-5, AD-6).
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        # Kafka indisponible : send() ne bloque pas plus de 5 s (60 s par défaut) en attendant les métadonnées,
+        # et une écriture abandonne au bout de 10 s ; le relais réessaie au cycle suivant.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
 
 server:
   port: ${MEDHEAD_HOSPITAL_REGISTRY_PORT:8080}
@@ -23,6 +36,9 @@ management:
     health:
       probes:
         enabled: true
+      group:
+        readiness:
+          include: readinessState,db
 
 logging:
   structured:
@@ -31,3 +47,20 @@ logging:
     ecs:
       service:
         name: hospital-registry
+
+medhead:
+  hospital-registry:
+    # Jeux factices chargés au démarrage (AD-18), liste séparée par des virgules ; vide : aucun.
+    fixtures: ${MEDHEAD_HOSPITAL_REGISTRY_FIXTURES:}
+    outbox:
+      poll-interval: ${MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_POLL_INTERVAL:200ms}
+    # Chemins d'écriture et de lecture séparés (AD-13) ; la lecture vaut l'écriture par défaut.
+    db:
+      write:
+        url: ${MEDHEAD_HOSPITAL_REGISTRY_DB_WRITE_URL:jdbc:postgresql://localhost:5432/medhead}
+        username: ${MEDHEAD_HOSPITAL_REGISTRY_DB_USERNAME:medhead}
+        password: ${MEDHEAD_HOSPITAL_REGISTRY_DB_PASSWORD:}
+      read:
+        url: ${MEDHEAD_HOSPITAL_REGISTRY_DB_READ_URL:${medhead.hospital-registry.db.write.url}}
+        username: ${MEDHEAD_HOSPITAL_REGISTRY_DB_USERNAME:medhead}
+        password: ${MEDHEAD_HOSPITAL_REGISTRY_DB_PASSWORD:}

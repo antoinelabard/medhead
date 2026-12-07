@@ -15,3 +15,7 @@ Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiée
 - entry: « Épingler la version du frontend BuildKit … » (source : story 1.4)
   resolution: traité — `# syntax=docker/dockerfile:1.29.0` dans les quatre Dockerfile, version résolue par BuildKit.
   resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-socle-plateforme/tickets/story-refactor-sweep-plan.md`
+
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-post-api-v1-recommendations-renvoie-fred-brooks-a-partir-des-plan.md`
+  summary: `POST /api/v1/recommendations` depuis la copie locale alimentée par Kafka, avec le scénario Cucumber Fred Brooks.
+  evidence: plan de la story 2.1 d'environ 3 000 tokens ; l'utilisateur a choisi de scinder le 2026-12-07 ; repris comme story 9 de epic-recommandation-hopital.

@@ -68,3 +68,7 @@ Un appelant authentifié obtient la recommandation correcte du scénario de réf
 - Decision: 2026-12-07 — Cucumber installé dès la story 1 avec le scénario Fred Brooks, chaque story ajoute ses scénarios ; pas de story de tests dédiée ; chaque story complète la section du readme de l'epic.
 - Decision: 2026-12-07 — `GET /api/v1/specialties` reste public ; seule la recommandation exige un jeton.
 - Decision: 2026-12-07 — 8 stories approuvées ; séquencement entièrement en chaîne (1 → 2 → 3 → 4 → 5 → 6 → 7 → 8) car les stories 2, 3 et 4 partagent le classement, le contrat OpenAPI et Compose ; refactor sweep en clôture.
+- Decision: 2026-12-07 — la story 1 ajoute le cache CI du wrapper Maven (`~/.m2/wrapper`), après l'échec de téléchargement de Maven sur la PR #13.
+- Decision: 2026-12-07 — la story 1, trop large pour une session (plan d'environ 3 000 tokens), est scindée avant démarrage : story 1 = le registre publie l'état des hôpitaux sur Kafka ; nouvelle story 9 = `POST /api/v1/recommendations` depuis la copie locale. Le parcours traceur couvre désormais les stories 1 et 9 ; ordre 1 → 9 → 2 → … → 8.
+- Decision: 2026-12-07 — `no-hospital-available` renvoie 422 Unprocessable Content (requête valide sans résultat possible).
+- Decision: 2026-12-07 — le registre déclare dès la story 1 les deux chemins de base, écriture et lecture (`MEDHEAD_HOSPITAL_REGISTRY_DB_WRITE_URL`, `_READ_URL`), conformément à AD-13.

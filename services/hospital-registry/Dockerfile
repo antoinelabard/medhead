@@ -15,6 +15,7 @@ RUN apt-get update \
 WORKDIR /workspace
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
+COPY contracts/ contracts/
 COPY --from=poms /poms/services/ services/
 RUN --mount=type=cache,target=/root/.m2 \
     ./mvnw -B -q -pl services/hospital-registry -am dependency:go-offline
@@ -29,6 +30,8 @@ RUN groupadd --system --gid 10001 medhead \
     && useradd --system --uid 10001 --gid medhead --no-create-home --shell /usr/sbin/nologin medhead
 WORKDIR /app
 COPY --from=build /workspace/app.jar app.jar
+# Jeux factices (AD-18) : aussi embarqués dans le jar ; choisis par MEDHEAD_HOSPITAL_REGISTRY_FIXTURES.
+COPY contracts/fixtures/ /app/fixtures/
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75"
 USER 10001:10001
 EXPOSE 8080 8081

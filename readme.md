@@ -18,20 +18,23 @@ Plateforme MedHead : preuve de concept (PoC) d'un service d'intervention d'urgen
 | Pour… | Il faut |
 | --- | --- |
 | Lancer la PoC | Docker avec Compose, rien d'autre |
-| Builder et tester hors conteneur | JDK 25 et Node ≥ 22.22.3 (24 recommandé, version de `frontend/.nvmrc`) |
+| Builder et tester hors conteneur | JDK 25, Node ≥ 22.22.3 (24 recommandé, version de `frontend/.nvmrc`) et Docker pour les tests d'intégration Java (Testcontainers) |
 | Proposer un changement | Git et un compte GitHub ayant accès au dépôt ; `gh` (facultatif) |
 
 Maven n'a pas besoin d'être installé : le dépôt fournit le wrapper `./mvnw`, qui télécharge une version épinglée et vérifiée.
 
 ## Démarrer la PoC
 
+Une seule fois : copier `.env.example` en `.env` (non versionné) et y choisir le mot de passe de la base, `MEDHEAD_POSTGRES_PASSWORD`. Aucun secret n'est versionné ; sans cette variable, Compose refuse de démarrer et nomme la variable manquante.
+
 ```bash
+cp .env.example .env   # puis renseigner MEDHEAD_POSTGRES_PASSWORD
 docker compose --profile app up -d --build --wait
 ```
 
 Ouvrir <https://localhost> et accepter le certificat auto-signé : la liste des spécialités NHS s'affiche, regroupée par groupe.
 
-Arrêter : `docker compose --profile app down` (ajouter `-v` pour effacer aussi les volumes : certificat et données Kafka).
+Arrêter : `docker compose --profile app down` (ajouter `-v` pour effacer aussi les volumes : certificat, données Kafka et base PostgreSQL).
 
 Ce que la commande démarre :
 
@@ -41,13 +44,14 @@ Ce que la commande démarre :
 | `edge` | point d'entrée nginx en TLS : `/` vers `frontend`, `/api/` vers `recommendation-service` | oui, port 443 |
 | `frontend` | page Angular servie en statique | via `edge` |
 | `recommendation-service` | API REST (`/api/v1/…`) | via `edge` |
-| `hospital-registry` | futur seul écrivain des données hospitalières (squelette, sans API pour l'instant) | non |
+| `hospital-registry` | seul écrivain des données hospitalières : importe les jeux factices au démarrage et publie l'état de chaque hôpital sur Kafka | non |
+| `postgres` | base PostgreSQL de `hospital-registry`, et de lui seul | non |
 | `kafka` | bus d'événements (KRaft, un nœud, auto-création des topics désactivée) | non |
 | `kafka-init` | crée ou aligne les topics de `infra/kafka/topics.yaml`, puis s'arrête ; les services l'attendent | non |
 
 Seul `edge` publie un port. Actuator (sondes et métriques, port 8081 de chaque service Java) n'est jamais routé par `edge`, et les services du réseau `backend` n'ont aucune sortie hors de Docker.
 
-Configuration : copier `.env.example` en `.env` (non versionné) pour surcharger les valeurs par défaut, par exemple `MEDHEAD_EDGE_PORT` (port HTTPS publié) ou `MEDHEAD_IMAGE_TAG` (étiquette des images construites localement, jamais `latest`). Les services sont configurés uniquement par des variables `MEDHEAD_<SERVICE>_<CLÉ>`.
+Configuration : `.env` (copié de `.env.example`) porte le mot de passe de la base et surcharge les valeurs par défaut, par exemple `MEDHEAD_EDGE_PORT` (port HTTPS publié) ou `MEDHEAD_IMAGE_TAG` (étiquette des images construites localement, jamais `latest`). Les services sont configurés uniquement par des variables `MEDHEAD_<SERVICE>_<CLÉ>`.
 
 Topics Kafka : ils sont déclarés une seule fois dans `infra/kafka/topics.yaml`, monté dans `kafka-init` ; une modification s'applique au prochain démarrage, sans reconstruire d'image. `kafka-init` n'écrit que l'écart de configuration et échoue si le nombre de partitions ou le facteur de réplication d'un topic existant change : ils ne changent jamais, il faut alors créer un topic `.v<n+1>`.
 
@@ -89,7 +93,7 @@ cd frontend && npm ci && npm run test:ci && npm run build
 
 | Commande | Effet |
 | --- | --- |
-| `./mvnw -B verify` | build et tests Java de tous les modules (JUnit, ArchUnit, contrat OpenAPI) ; rapports dans `services/*/target/surefire-reports/` |
+| `./mvnw -B verify` | build et tests Java de tous les modules (JUnit, ArchUnit, contrat OpenAPI, intégration PostgreSQL et Kafka par Testcontainers, qui exige Docker) ; rapports dans `services/*/target/surefire-reports/` |
 | `npm ci` (dans `frontend/`) | installe les dépendances et génère le client OpenAPI |
 | `npm run test:ci` | tests Vitest une fois, avec rapport JUnit dans `frontend/test-results/` |
 | `npm test` | tests Vitest en mode surveillance |
@@ -208,7 +212,20 @@ Livré :
 
 ### Recommandation d'hôpital
 
-À compléter : recommandation de l'hôpital compétent le plus proche par la route et réservation d'un lit.
+En cours. Livré :
+
+- `hospital-registry` importe au démarrage les hôpitaux factices de `contracts/fixtures/` (par défaut `scenario.json` : Fred Brooks, Julia Crusher et Beverly Bashir, dans le Grand Londres), choisis par `MEDHEAD_HOSPITAL_REGISTRY_FIXTURES`. Il les enregistre dans PostgreSQL (schéma géré par Flyway) et publie l'état complet de chaque hôpital sur deux topics compactés : `medhead.hospitals.hospital-profile-changed.v1` (nom, position, spécialités) et `medhead.beds.hospital-capacity-changed.v1` (lits disponibles).
+- Publication fiable par outbox : chaque changement est écrit avec sa ligne d'outbox dans une même transaction, puis un relais unique l'envoie à Kafka dans l'ordre. Les événements sont au format CloudEvents (en-têtes `ce_*`), clé `hospitalId`, avec une `version` croissante par hôpital et par topic ; leurs JSON Schema sont dans `contracts/events/`. Un redémarrage avec les mêmes données ne publie rien.
+
+Voir les événements publiés :
+
+```bash
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
+  --topic medhead.hospitals.hospital-profile-changed.v1 --from-beginning --timeout-ms 5000 \
+  --property print.key=true --property print.headers=true
+```
+
+Les tests d'intégration démarrent PostgreSQL et Kafka avec Testcontainers : Docker doit être disponible pour `./mvnw verify`.
 
 ### Page de recherche
 

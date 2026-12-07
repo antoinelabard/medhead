@@ -3,11 +3,23 @@
 [[entry]]
 id = 1
 type = "story"
-title = "POST /api/v1/recommendations renvoie Fred Brooks à partir des événements du registre"
-description = "Parcours traceur : contrat OpenAPI de POST /api/v1/recommendations (Problem Details) avec code généré ; hospital-registry avec PostgreSQL et Flyway (chemins lecture et écriture), HospitalImportPort chargeant contracts/fixtures/scenario.json, outbox et relais vers les topics hospital-profile-changed et hospital-capacity-changed avec leurs JSON Schema ; recommendation-service avec copie locale en mémoire (assign, versions, readiness à l'offset de fin), filtre spécialité et lit disponible, classement à vol d'oiseau marqué degraded: true ; harnais Cucumber en français avec le scénario Fred Brooks ; PostgreSQL dans Compose ; section du readme de l'epic ouverte."
-verify = "Après docker compose --profile app up, un POST sur https://localhost/api/v1/recommendations avec cardiologie près de Fred Brooks renvoie Fred Brooks avec degraded: true ; le scénario Cucumber Fred Brooks et les tests Testcontainers (PostgreSQL, Kafka) sont verts en CI."
-covers = ["R1", "R9", "R10"]
+title = "hospital-registry publie l'état des hôpitaux du scénario sur Kafka"
+description = "Première moitié du parcours traceur : hospital-registry avec PostgreSQL et Flyway (chemins lecture et écriture), HospitalImportPort chargeant contracts/fixtures/scenario.json selon MEDHEAD_HOSPITAL_REGISTRY_FIXTURES, outbox et relais unique vers hospital-profile-changed et hospital-capacity-changed (CloudEvents binaire, version par hôpital et par topic) avec leurs JSON Schema dans contracts/events ; PostgreSQL dans Compose, mot de passe dans .env ; cache CI du wrapper Maven ; readme mis à jour. La story 9 consomme ces événements."
+verify = "Après docker compose --profile app up, les deux topics d'état contiennent un message par hôpital du scénario, conforme à son JSON Schema avec ses en-têtes ce_* ; un redémarrage du registre ne publie rien de nouveau ; les tests Testcontainers (PostgreSQL, Kafka) sont verts en CI."
+covers = ["R9", "R10"]
 after = ["1.4", "1.7"]
+hitl = false
+risk = "high"
+notes = ["Inclut le cache CI de ~/.m2/wrapper (clé sur .mvn/wrapper/maven-wrapper.properties) : le téléchargement de Maven depuis Maven Central a échoué sur la PR #13 (exécution 47793687111)."]
+
+[[entry]]
+id = 9
+type = "story"
+title = "POST /api/v1/recommendations renvoie Fred Brooks depuis la copie locale"
+description = "Seconde moitié du parcours traceur : contrat OpenAPI de POST /api/v1/recommendations avec code généré ; recommendation-service avec copie locale en mémoire alimentée par les topics d'état de la story 1 (assign, versions, tombstones, readiness à l'offset de fin), filtre spécialité et lit disponible, classement à vol d'oiseau marqué degraded: true ; aucun candidat donne no-hospital-available en 422 ; harnais Cucumber en français avec le scénario Fred Brooks ; section du readme de l'epic."
+verify = "Après docker compose --profile app up, un POST sur https://localhost/api/v1/recommendations avec cardiologie près de Fred Brooks renvoie Fred Brooks avec degraded: true ; le scénario Cucumber Fred Brooks est vert en CI."
+covers = ["R1", "R9", "R10"]
+after = [1]
 hitl = false
 risk = "high"
 
@@ -18,7 +30,7 @@ title = "Les distances routières départagent les candidats via OSRM"
 description = "Workflow GitHub manuel qui construit l'image ghcr.io/<owner>/medhead-osrm-data depuis l'extrait du Grand Londres ; contracts/fixtures/bbox.json ; routing-service dans Compose ; port TravelDistancePort et adaptateur OSRM table (annotations=distance) sur les k plus proches à vol d'oiseau (5, configurable) ; distance nulle excluant le candidat ; jeu où le plus proche à vol d'oiseau n'est pas le plus proche par la route ; repli vol d'oiseau quand OSRM échoue, conservé de la story 1."
 verify = "Le scénario Cucumber « route contre vol d'oiseau » est vert contre OSRM en Testcontainers et la réponse porte degraded: false."
 covers = ["R1", "R4", "R9"]
-after = [1]
+after = [9]
 hitl = true
 risk = "high"
 notes = ["hitl : l'utilisateur lance le workflow de construction de l'image OSRM et rend le package GHCR public si la CI doit le tirer."]
@@ -85,6 +97,6 @@ title = "Refactor sweep"
 description = "Nettoyage seul, à partir des plans et des retours de revue différés par les autres stories de l'epic ; tout ajout de périmètre devient une nouvelle story."
 verify = "Le pipeline reste vert et les éléments différés listés au démarrage sont traités ou explicitement reportés."
 covers = []
-after = [1, 2, 3, 4, 5, 6, 7]
+after = [1, 9, 2, 3, 4, 5, 6, 7]
 hitl = false
 risk = "low"
