@@ -36,6 +36,8 @@ paths:
     post:
       tags: [recommendations]
       operationId: recommendHospital
+      security:
+        - bearerAuth: []
       summary: Recommande l'hôpital compétent le plus proche
       description: >-
         Renvoie l'hôpital le plus proche qui offre la spécialité demandée et dispose d'au moins un lit.
@@ -59,6 +61,18 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          description: Jeton d'accès absent ou invalide (émetteur, audience, signature, expiration)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: Jeton valide sans le rôle emergency-dispatcher
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
         '422':
           description: >-
             Requête bien formée mais refusée par une règle métier, distinguée par `type` :
@@ -76,6 +90,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Jeton d'accès émis par Keycloak, realm medhead (émetteur <URL publique>/auth/realms/medhead), audience
+        medhead-api, rôle de realm emergency-dispatcher.
   schemas:
     RecommendationRequest:
       type: object

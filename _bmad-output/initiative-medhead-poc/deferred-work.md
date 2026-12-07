@@ -31,3 +31,7 @@ Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiée
 - source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-les-distances-routieres-departagent-les-candidats-via-osrm-plan.md`
   summary: Rendre les builds Docker des services Java insensibles aux refus de Maven Central (429) lors du téléchargement de la distribution Maven par le wrapper.
   evidence: Exécution 47837188932, job « Image hospital-registry » : `HTTP 429` sur `apache-maven-3.9.16-bin.zip` pendant `dependency:go-offline` ; le cache de montage `/root/.m2` de BuildKit n'est pas conservé entre exécutions GitHub Actions (seules les couches le sont via `type=gha`). Pistes : couche dédiée qui télécharge le wrapper avant les POM, ou réessais.
+
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-seul-un-appelant-authentifie-obtient-une-recommandation-plan.md`
+  summary: Réserver le client Keycloak `medhead-load-test` (et son secret obligatoire) au profil `load`, comme le dit AD-10, ou amender AD-10.
+  evidence: Le realm versionné importe `medhead-load-test` dans le profil `app`, et le readme s'en sert pour les démonstrations en ligne de commande ; le plan approuvé de la story 2.4 listait les deux clients, sans tracer l'écart avec AD-10 (« profil load seulement »). À trancher avec epic-tenue-en-charge, qui crée le profil `load`.
