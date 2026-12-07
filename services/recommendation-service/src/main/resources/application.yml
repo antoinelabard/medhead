@@ -9,6 +9,15 @@ spring:
       enabled: true
   kafka:
     bootstrap-servers: ${MEDHEAD_RECOMMENDATION_SERVICE_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  # Serveur de ressources JWT (AD-10) : émetteur public vérifié sans découverte réseau, clés JWKS lues par l'URL
+  # interne de Keycloak et mises en cache, audience medhead-api exigée.
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${MEDHEAD_RECOMMENDATION_SERVICE_JWT_ISSUER:https://localhost/auth/realms/medhead}
+          jwk-set-uri: ${MEDHEAD_RECOMMENDATION_SERVICE_JWK_SET_URI:http://localhost:8080/auth/realms/medhead/protocol/openid-connect/certs}
+          audiences: medhead-api
 
 server:
   port: ${MEDHEAD_RECOMMENDATION_SERVICE_PORT:8080}

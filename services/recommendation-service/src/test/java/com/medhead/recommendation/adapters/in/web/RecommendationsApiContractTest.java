@@ -1,5 +1,6 @@
 package com.medhead.recommendation.adapters.in.web;
 
+import static com.medhead.recommendation.support.Dispatcher.dispatcher;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -75,7 +76,7 @@ class RecommendationsApiContractTest extends IntegrationTest {
 
     @Test
     void recommendsTheClosestHospitalInTheContractShape() throws Exception {
-        String body = mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+        String body = mockMvc.perform(post(PATH).with(dispatcher()).contentType(MediaType.APPLICATION_JSON)
                         .content(request("geriatric-medicine", 51.5580, -0.2770)))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
@@ -91,7 +92,7 @@ class RecommendationsApiContractTest extends IntegrationTest {
     }
 
     private JsonNode refusal(String specialty, double latitude, double longitude) throws Exception {
-        String body = mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+        String body = mockMvc.perform(post(PATH).with(dispatcher()).contentType(MediaType.APPLICATION_JSON)
                         .content(request(specialty, latitude, longitude)))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -135,7 +136,7 @@ class RecommendationsApiContractTest extends IntegrationTest {
             "{\"latitude\":51.5,\"longitude\":-0.1}",
             "not json"})
     void invalidRequestIsA400ProblemDetail(String invalid) throws Exception {
-        String body = mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(invalid))
+        String body = mockMvc.perform(post(PATH).with(dispatcher()).contentType(MediaType.APPLICATION_JSON).content(invalid))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andReturn().getResponse().getContentAsString();
@@ -145,15 +146,15 @@ class RecommendationsApiContractTest extends IntegrationTest {
 
     @Test
     void neitherCoordinatesNorSpecialtyAreLogged(CapturedOutput output) throws Exception {
-        mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post(PATH).with(dispatcher()).contentType(MediaType.APPLICATION_JSON)
                 .content(request("geriatric-medicine", 10.0123, 10.0456)));
-        mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post(PATH).with(dispatcher()).contentType(MediaType.APPLICATION_JSON)
                 .content(request("geriatric-medicine", 97.0789, 10.0456)));
-        mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post(PATH).with(dispatcher()).contentType(MediaType.APPLICATION_JSON)
                 .content(request("Geriatric-Medicine-Typo", 10.0123, 10.0456)));
-        mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post(PATH).with(dispatcher()).contentType(MediaType.APPLICATION_JSON)
                 .content(request("paediatric-cardiology", 51.5123, -0.1456)));
-        mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post(PATH).with(dispatcher()).contentType(MediaType.APPLICATION_JSON)
                 .content(request("made-up-specialty", 51.5123, -0.1456)));
 
         assertThat(output).doesNotContain("10.0123").doesNotContain("10.0456").doesNotContain("97.0789")

@@ -25,10 +25,10 @@ Maven n'a pas besoin d'être installé : le dépôt fournit le wrapper `./mvnw`,
 
 ## Démarrer la PoC
 
-Une seule fois : copier `.env.example` en `.env` (non versionné) et y choisir le mot de passe de la base, `MEDHEAD_POSTGRES_PASSWORD`. Aucun secret n'est versionné ; sans cette variable, Compose refuse de démarrer et nomme la variable manquante.
+Une seule fois : copier `.env.example` en `.env` (non versionné) et y choisir les trois secrets locaux : `MEDHEAD_POSTGRES_PASSWORD` (base de `hospital-registry`), `MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD` (utilisateur de démonstration `dispatcher`) et `MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET` (client `medhead-load-test`). Aucun secret n'est versionné ; sans eux, Compose refuse de démarrer et nomme la variable manquante.
 
 ```bash
-cp .env.example .env   # puis renseigner MEDHEAD_POSTGRES_PASSWORD
+cp .env.example .env   # puis renseigner les trois secrets
 docker compose --profile app up -d --build --wait
 ```
 
@@ -41,11 +41,12 @@ Ce que la commande démarre :
 | Service | Rôle | Joignable depuis l'hôte |
 | --- | --- | --- |
 | `edge-cert` | génère au premier démarrage le certificat TLS de développement dans le volume `edge-certs` (jamais versionné), puis s'arrête | non |
-| `edge` | point d'entrée nginx en TLS : `/` vers `frontend`, `/api/` vers `recommendation-service` | oui, port 443 |
+| `edge` | point d'entrée nginx en TLS : `/` vers `frontend`, `/api/` vers `recommendation-service`, `/auth/` vers `keycloak` | oui, port 443 |
 | `frontend` | page Angular servie en statique | via `edge` |
 | `recommendation-service` | API REST (`/api/v1/…`) : spécialités et recommandation, depuis sa copie locale des hôpitaux | via `edge` |
 | `hospital-registry` | seul écrivain des données hospitalières : importe les jeux factices au démarrage et publie l'état de chaque hôpital sur Kafka | non |
 | `postgres` | base PostgreSQL de `hospital-registry`, et de lui seul | non |
+| `keycloak` | fournisseur d'identité (realm `medhead`), servi sous `/auth` | via `edge` |
 | `routing-service` | OSRM : distances routières sur l'extrait OpenStreetMap du Grand Londres (image `medhead-osrm-data`) | non |
 | `kafka` | bus d'événements (KRaft, un nœud, auto-création des topics désactivée) | non |
 | `kafka-init` | crée ou aligne les topics de `infra/kafka/topics.yaml`, puis s'arrête ; les services l'attendent | non |
@@ -94,7 +95,7 @@ cd frontend && npm ci && npm run test:ci && npm run build
 
 | Commande | Effet |
 | --- | --- |
-| `./mvnw -B verify` | build et tests Java de tous les modules (JUnit, ArchUnit, contrat OpenAPI, intégration PostgreSQL, Kafka et OSRM par Testcontainers, qui exige Docker) ; rapports dans `services/*/target/surefire-reports/` |
+| `./mvnw -B verify` | build et tests Java de tous les modules (JUnit, ArchUnit, contrat OpenAPI, intégration PostgreSQL, Kafka, OSRM et Keycloak par Testcontainers, qui exige Docker) ; rapports dans `services/*/target/surefire-reports/` |
 | `npm ci` (dans `frontend/`) | installe les dépendances et génère le client OpenAPI |
 | `npm run test:ci` | tests Vitest une fois, avec rapport JUnit dans `frontend/test-results/` |
 | `npm test` | tests Vitest en mode surveillance |
@@ -222,11 +223,17 @@ En cours. Livré :
 - `recommendation-service` tient en mémoire une copie locale de l'état des hôpitaux, reconstruite depuis ces deux topics à chaque démarrage ; il ne se déclare prêt (readiness) qu'une fois la copie rattrapée. Il sert `POST /api/v1/recommendations` : l'hôpital le plus proche qui offre la spécialité avec au moins un lit disponible. Les cinq candidats les plus proches à vol d'oiseau sont départagés par la distance réellement à parcourir, calculée par `routing-service` (OSRM) ; si OSRM ne répond pas dans le délai (80 ms par défaut), le plus proche à vol d'oiseau est retenu, sa distance multipliée par 1,3, et la réponse porte `degraded: true`. Règles de décision : à distance égale (au mètre près), l'hôpital ayant le plus de lits disponibles l'emporte, puis le nom dans l'ordre alphabétique (jeu `tie` : trois hôpitaux au même point de Camden, Hôpital Babbage recommandé). Les refus sont des Problem Details (RFC 9457) en 422, distingués par leur `type` : `urn:medhead:problem:unknown-specialty` (spécialité absente du référentiel NHS), `urn:medhead:problem:location-out-of-area` (position hors de la zone couverte, `contracts/fixtures/bbox.json`), `urn:medhead:problem:no-hospital-available` avec sa `reason`, `specialty-not-offered` ou `no-bed-available` (jeu `no-bed`). Une requête mal formée reste un 400. Les coordonnées voyagent dans le corps de la requête et ne sont ni conservées ni journalisées.
 - Les critères métier sont des scénarios Cucumber en français, dans `services/recommendation-service/src/test/resources/features/`, exécutés par `./mvnw verify` et rapportés avec les autres tests.
 
+Authentification (AD-10) : la recommandation exige un jeton d'accès Keycloak, realm `medhead` (`infra/keycloak/medhead-realm.json`, versionné sans secret, importé au démarrage). Le jeton doit avoir pour émetteur l'URL publique (`MEDHEAD_PUBLIC_URL`, par défaut `https://localhost`, suivie de `/auth/realms/medhead`), l'audience `medhead-api` et le rôle `emergency-dispatcher` ; sinon 401 (sans jeton valide) ou 403 (sans le rôle), en Problem Details. `recommendation-service` lit les clés de signature par l'adresse interne de Keycloak. `GET /api/v1/specialties` reste public. Clients : `medhead-frontend` (page Angular, Authorization Code avec PKCE) et `medhead-load-test` (`client_credentials`, jeton de 30 min) ; utilisateur de démonstration `dispatcher`. Si `MEDHEAD_EDGE_PORT` n'est pas 443, ajuster `MEDHEAD_PUBLIC_URL` (par exemple `https://localhost:8443`).
+
 Demander une recommandation (urgence cardiologique près de l'hôpital Fred Brooks) :
 
 ```bash
+set -a; . ./.env; set +a   # MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET
+TOKEN=$(curl -sk https://localhost/auth/realms/medhead/protocol/openid-connect/token \
+  -d grant_type=client_credentials -d client_id=medhead-load-test \
+  -d client_secret="$MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET" | jq -r .access_token)
 curl -sk -X POST https://localhost/api/v1/recommendations \
-  -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"specialty":"cardiology","latitude":51.499,"longitude":-0.119}'
 ```
 
@@ -234,7 +241,7 @@ La distance routière l'emporte sur le vol d'oiseau (jeu `road-vs-crow`, de part
 
 ```bash
 curl -sk -X POST https://localhost/api/v1/recommendations \
-  -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"specialty":"neurosurgery","latitude":51.5040,"longitude":0.1160}'
 ```
 
@@ -248,7 +255,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
   --property print.key=true --property print.headers=true
 ```
 
-Les tests d'intégration et les scénarios démarrent PostgreSQL, Kafka et OSRM avec Testcontainers : Docker doit être disponible pour `./mvnw verify`.
+Les tests d'intégration et les scénarios démarrent PostgreSQL, Kafka, OSRM et Keycloak avec Testcontainers : Docker doit être disponible pour `./mvnw verify`.
 
 ### Page de recherche
 

@@ -1,0 +1,118 @@
+{
+  "realm": "medhead",
+  "displayName": "MedHead",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": false,
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      {
+        "name": "emergency-dispatcher",
+        "description": "Intervenant d'urgence : peut obtenir une recommandation d'hôpital (AD-10)."
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "medhead-frontend",
+      "name": "Page MedHead",
+      "description": "Page Angular : client public, Authorization Code avec PKCE S256 (AD-10).",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "${MEDHEAD_PUBLIC_URL:https://localhost}",
+      "baseUrl": "/",
+      "redirectUris": [
+        "/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience medhead-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "medhead-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "medhead-load-test",
+      "name": "Campagne de charge",
+      "description": "JMeter : client confidentiel, client_credentials, jeton valable 30 min (AD-10, AD-16).",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET}",
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "attributes": {
+        "access.token.lifespan": "1800"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience medhead-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "medhead-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "dispatcher",
+      "firstName": "Intervenant",
+      "lastName": "Démonstration",
+      "email": "dispatcher@medhead.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-medhead",
+        "emergency-dispatcher"
+      ]
+    },
+    {
+      "username": "service-account-medhead-load-test",
+      "enabled": true,
+      "serviceAccountClientId": "medhead-load-test",
+      "realmRoles": [
+        "default-roles-medhead",
+        "emergency-dispatcher"
+      ]
+    }
+  ]
+}

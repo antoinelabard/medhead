@@ -2,6 +2,7 @@ package com.medhead.recommendation.bdd;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static com.medhead.recommendation.support.Dispatcher.dispatcher;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.medhead.recommendation.domain.CandidateHospital;
@@ -71,7 +72,7 @@ public class RecommandationSteps {
     private void request(String specialty, double latitude, double longitude) throws Exception {
         emergency = new GeoPoint(latitude, longitude);
         Map<String, Object> request = Map.of("specialty", specialty, "latitude", latitude, "longitude", longitude);
-        response = mockMvc.perform(post("/api/v1/recommendations").contentType(MediaType.APPLICATION_JSON)
+        response = mockMvc.perform(post("/api/v1/recommendations").with(dispatcher()).contentType(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsString(request))).andReturn().getResponse();
     }
 
