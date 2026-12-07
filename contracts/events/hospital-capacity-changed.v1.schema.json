@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:medhead:event:medhead.beds.hospital-capacity-changed.v1",
+  "title": "hospital-capacity-changed v1",
+  "description": "État complet de la capacité d'un hôpital (AD-4). Topic compacté medhead.beds.hospital-capacity-changed.v1, clé hospitalId ; une suppression est un tombstone.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["hospitalId", "version", "availableBeds"],
+  "properties": {
+    "hospitalId": { "type": "string", "format": "uuid" },
+    "version": { "type": "integer", "minimum": 1, "description": "Strictement croissante par hôpital sur ce topic" },
+    "availableBeds": { "type": "integer", "minimum": 0 }
+  }
+}

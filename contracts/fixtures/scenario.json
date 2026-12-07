@@ -1,0 +1,26 @@
+[
+  {
+    "code": "fred-brooks",
+    "name": "Hôpital Fred Brooks",
+    "latitude": 51.4980,
+    "longitude": -0.1186,
+    "availableBeds": 2,
+    "specialties": ["cardiology", "immunology"]
+  },
+  {
+    "code": "julia-crusher",
+    "name": "Hôpital Julia Crusher",
+    "latitude": 51.5246,
+    "longitude": -0.1340,
+    "availableBeds": 0,
+    "specialties": ["cardiology"]
+  },
+  {
+    "code": "beverly-bashir",
+    "name": "Hôpital Beverly Bashir",
+    "latitude": 51.4685,
+    "longitude": -0.0937,
+    "availableBeds": 5,
+    "specialties": ["immunology", "diagnostic-neuropathology"]
+  }
+]
