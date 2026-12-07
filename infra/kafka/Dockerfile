@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.29.0
 # Image du service ponctuel kafka-init : outils Kafka + yq pour lire topics.yaml.
 FROM mikefarah/yq:4.54.3 AS yq
 
