@@ -43,7 +43,7 @@ Ce que la commande démarre :
 | `edge-cert` | génère au premier démarrage le certificat TLS de développement dans le volume `edge-certs` (jamais versionné), puis s'arrête | non |
 | `edge` | point d'entrée nginx en TLS : `/` vers `frontend`, `/api/` vers `recommendation-service` | oui, port 443 |
 | `frontend` | page Angular servie en statique | via `edge` |
-| `recommendation-service` | API REST (`/api/v1/…`) | via `edge` |
+| `recommendation-service` | API REST (`/api/v1/…`) : spécialités et recommandation, depuis sa copie locale des hôpitaux | via `edge` |
 | `hospital-registry` | seul écrivain des données hospitalières : importe les jeux factices au démarrage et publie l'état de chaque hôpital sur Kafka | non |
 | `postgres` | base PostgreSQL de `hospital-registry`, et de lui seul | non |
 | `kafka` | bus d'événements (KRaft, un nœud, auto-création des topics désactivée) | non |
@@ -192,6 +192,7 @@ La version du POM racine est la seule source de version du dépôt : la commande
 | `Detected JDK … is version 21 … not in the allowed range [25,)` | La règle `requireJavaVersion` du `maven-enforcer-plugin` (`pom.xml`) exige Java 25, et Maven tourne sur un autre JDK. Installer un JDK 25 (par exemple Temurin 25) et pointer `JAVA_HOME` dessus : `export JAVA_HOME=/chemin/vers/jdk-25` puis `export PATH="$JAVA_HOME/bin:$PATH"` (à ajouter à `~/.bashrc` pour le rendre permanent). Vérifier avec `java -version`. |
 | Le port 443 est pris, ou refusé avec Docker rootless | Dans `.env`, définir `MEDHEAD_EDGE_PORT=8443`, puis ouvrir <https://localhost:8443>. |
 | Avertissement de certificat dans le navigateur | Normal : certificat auto-signé de développement. Pour le régénérer : `docker compose --profile app down -v`. |
+| `hospital-registry` redémarre en boucle, journaux « password authentication failed » | PostgreSQL n'applique `MEDHEAD_POSTGRES_PASSWORD` qu'à la création de son volume : le mot de passe a changé depuis. Recréer la base (elle ne contient que les jeux factices, réimportés au démarrage) : `docker compose --profile app down`, puis `docker volume rm medhead_postgres-data`. |
 | `kafka-init` échoue et les services Java ne démarrent pas | Lire `docker compose logs kafka-init` : un topic existant a un autre nombre de partitions ou facteur de réplication que `topics.yaml`. Revenir à la déclaration, ou créer un topic `.v<n+1>`. |
 | Job **Tests Angular** rouge avec « Request failed with status code 429 » | Limitation de débit de Maven Central pendant le téléchargement du générateur OpenAPI par `npm ci`. Relancer le job. |
 | `ng test` ou `ng build` refuse la version de Node (`npm ci` n'affiche qu'un avertissement `EBADENGINE`) | Angular CLI exige Node ≥ 22.22.3. Utiliser la version de `frontend/.nvmrc` (24) : `nvm install` puis `nvm use` dans `frontend/`. |
@@ -217,6 +218,17 @@ En cours. Livré :
 - `hospital-registry` importe au démarrage les hôpitaux factices de `contracts/fixtures/` (par défaut `scenario.json` : Fred Brooks, Julia Crusher et Beverly Bashir, dans le Grand Londres), choisis par `MEDHEAD_HOSPITAL_REGISTRY_FIXTURES`. Il les enregistre dans PostgreSQL (schéma géré par Flyway) et publie l'état complet de chaque hôpital sur deux topics compactés : `medhead.hospitals.hospital-profile-changed.v1` (nom, position, spécialités) et `medhead.beds.hospital-capacity-changed.v1` (lits disponibles).
 - Publication fiable par outbox : chaque changement est écrit avec sa ligne d'outbox dans une même transaction, puis un relais unique l'envoie à Kafka dans l'ordre. Les événements sont au format CloudEvents (en-têtes `ce_*`), clé `hospitalId`, avec une `version` croissante par hôpital et par topic ; leurs JSON Schema sont dans `contracts/events/`. Un redémarrage avec les mêmes données ne publie rien.
 
+- `recommendation-service` tient en mémoire une copie locale de l'état des hôpitaux, reconstruite depuis ces deux topics à chaque démarrage ; il ne se déclare prêt (readiness) qu'une fois la copie rattrapée. Il sert `POST /api/v1/recommendations` : l'hôpital le plus proche qui offre la spécialité avec au moins un lit disponible. La distance est pour l'instant à vol d'oiseau, d'où `degraded: true` ; la distance routière (OSRM) arrive avec la story suivante. Sans hôpital convenable, la réponse est un 422 `urn:medhead:problem:no-hospital-available` au format Problem Details. Les coordonnées voyagent dans le corps de la requête et ne sont ni conservées ni journalisées.
+- Les critères métier sont des scénarios Cucumber en français, dans `services/recommendation-service/src/test/resources/features/`, exécutés par `./mvnw verify` et rapportés avec les autres tests.
+
+Demander une recommandation (urgence cardiologique près de l'hôpital Fred Brooks) :
+
+```bash
+curl -sk -X POST https://localhost/api/v1/recommendations \
+  -H 'Content-Type: application/json' \
+  -d '{"specialty":"cardiology","latitude":51.499,"longitude":-0.119}'
+```
+
 Voir les événements publiés :
 
 ```bash
@@ -225,7 +237,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
   --property print.key=true --property print.headers=true
 ```
 
-Les tests d'intégration démarrent PostgreSQL et Kafka avec Testcontainers : Docker doit être disponible pour `./mvnw verify`.
+Les tests d'intégration et les scénarios démarrent PostgreSQL et Kafka avec Testcontainers : Docker doit être disponible pour `./mvnw verify`.
 
 ### Page de recherche
 

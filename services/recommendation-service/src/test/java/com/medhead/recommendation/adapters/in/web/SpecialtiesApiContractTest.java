@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import com.medhead.recommendation.support.IntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -28,7 +29,7 @@ import tools.jackson.dataformat.yaml.YAMLMapper;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-class SpecialtiesApiContractTest {
+class SpecialtiesApiContractTest extends IntegrationTest {
 
     private static final Path CONTRACTS = Path.of(System.getProperty("medhead.contracts.dir", "../../contracts"));
 
