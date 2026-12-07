@@ -105,6 +105,8 @@
                 <includes>
                     <include>scenario.json</include>
                     <include>road-vs-crow.json</include>
+                    <include>tie.json</include>
+                    <include>no-bed.json</include>
                 </includes>
             </resource>
         </resources>

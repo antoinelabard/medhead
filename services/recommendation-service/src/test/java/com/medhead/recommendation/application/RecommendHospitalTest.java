@@ -8,7 +8,10 @@ import com.medhead.recommendation.domain.GeoPoint;
 import com.medhead.recommendation.domain.HospitalCapacity;
 import com.medhead.recommendation.domain.HospitalProfile;
 import com.medhead.recommendation.domain.LocalHospitalView;
+import com.medhead.recommendation.domain.NoHospitalReason;
 import com.medhead.recommendation.domain.Recommendation;
+import com.medhead.recommendation.domain.ServiceArea;
+import com.medhead.recommendation.domain.Specialty;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalDouble;
@@ -31,11 +34,57 @@ class RecommendHospitalTest {
         view.applyCapacity(new HospitalCapacity(id, 1, 3));
     }
 
+    private static final ServiceArea GREATER_LONDON = new ServiceArea(51.28554, 51.69344, -0.511482, 0.335437);
+    private static final List<Specialty> CATALOG = List.of(
+            new Specialty("neurosurgery", "Groupe chirurgical", "Neurochirurgie"),
+            new Specialty("cardiology", "Groupe de médecine générale", "Cardiologie"));
+
     private RecommendHospital useCase(TravelDistancePort port, int candidates) {
         return new RecommendHospital(view, (origin, destinations) -> {
             requests.add(destinations);
             return port.distancesMeters(origin, destinations);
-        }, new RecommendHospital.Settings(candidates, 1.3));
+        }, () -> CATALOG, GREATER_LONDON, new RecommendHospital.Settings(candidates, 1.3));
+    }
+
+    private static Recommendation recommended(RecommendationResult result) {
+        assertThat(result).isInstanceOf(RecommendationResult.Recommended.class);
+        return ((RecommendationResult.Recommended) result).recommendation();
+    }
+
+    private static final TravelDistancePort NEVER_CALLED = (origin, destinations) -> {
+        throw new AssertionError("routing must not be called");
+    };
+
+    @Test
+    void unknownSpecialtyIsRefusedBeforeAnySearch() {
+        hospital("Beckton", BECKTON);
+
+        assertThat(useCase(NEVER_CALLED, 5).recommend("made-up-specialty", EMERGENCY))
+                .isInstanceOf(RecommendationResult.UnknownSpecialty.class);
+        assertThat(useCase(NEVER_CALLED, 5).recommend("made-up-specialty", new GeoPoint(48.85, 2.35)))
+                .as("la spécialité est contrôlée avant la zone")
+                .isInstanceOf(RecommendationResult.UnknownSpecialty.class);
+    }
+
+    @Test
+    void locationOutsideTheServiceAreaIsRefusedWithoutRouting() {
+        hospital("Beckton", BECKTON);
+
+        assertThat(useCase(NEVER_CALLED, 5).recommend("neurosurgery", new GeoPoint(48.85, 2.35)))
+                .isInstanceOf(RecommendationResult.OutOfArea.class);
+        assertThat(requests).isEmpty();
+    }
+
+    @Test
+    void noHospitalCarriesItsReason() {
+        UUID id = UUID.randomUUID();
+        view.applyProfile(new HospitalProfile(id, 1, "Sans lit", BECKTON, Set.of("cardiology")));
+        view.applyCapacity(new HospitalCapacity(id, 1, 0));
+
+        assertThat(useCase(NEVER_CALLED, 5).recommend("cardiology", EMERGENCY))
+                .isEqualTo(new RecommendationResult.NoHospitalAvailable(NoHospitalReason.NO_BED_AVAILABLE));
+        assertThat(useCase(NEVER_CALLED, 5).recommend("neurosurgery", EMERGENCY))
+                .isEqualTo(new RecommendationResult.NoHospitalAvailable(NoHospitalReason.SPECIALTY_NOT_OFFERED));
     }
 
     @Test
@@ -46,7 +95,7 @@ class RecommendHospitalTest {
         TravelDistancePort road = (origin, destinations) -> destinations.stream()
                 .map(d -> OptionalDouble.of(d.equals(BECKTON) ? 9_997 : 6_756)).toList();
 
-        Recommendation recommendation = useCase(road, 5).recommend("neurosurgery", EMERGENCY).orElseThrow();
+        Recommendation recommendation = recommended(useCase(road, 5).recommend("neurosurgery", EMERGENCY));
 
         assertThat(recommendation.hospital().name()).isEqualTo("Plumstead");
         assertThat(recommendation.distanceMeters()).isEqualTo(6_756);
@@ -74,7 +123,7 @@ class RecommendHospitalTest {
             throw new TravelDistanceUnavailableException("down");
         };
 
-        Recommendation recommendation = useCase(failing, 5).recommend("neurosurgery", EMERGENCY).orElseThrow();
+        Recommendation recommendation = recommended(useCase(failing, 5).recommend("neurosurgery", EMERGENCY));
 
         assertThat(recommendation.hospital().name()).isEqualTo("Beckton");
         assertThat(recommendation.degraded()).isTrue();
@@ -86,8 +135,8 @@ class RecommendHospitalTest {
         hospital("Beckton", BECKTON);
         hospital("Plumstead", PLUMSTEAD);
 
-        Recommendation recommendation = useCase((origin, destinations) -> destinations.stream()
-                .map(d -> OptionalDouble.empty()).toList(), 5).recommend("neurosurgery", EMERGENCY).orElseThrow();
+        Recommendation recommendation = recommended(useCase((origin, destinations) -> destinations.stream()
+                .map(d -> OptionalDouble.empty()).toList(), 5).recommend("neurosurgery", EMERGENCY));
 
         assertThat(recommendation.hospital().name()).isEqualTo("Beckton");
         assertThat(recommendation.degraded()).isTrue();
@@ -106,7 +155,8 @@ class RecommendHospitalTest {
     void noCandidateNeverCallsRouting() {
         hospital("Beckton", BECKTON);
 
-        assertThat(useCase((origin, destinations) -> List.of(), 5).recommend("cardiology", EMERGENCY)).isEmpty();
+        assertThat(useCase((origin, destinations) -> List.of(), 5).recommend("cardiology", EMERGENCY))
+                .isInstanceOf(RecommendationResult.NoHospitalAvailable.class);
         assertThat(requests).isEmpty();
     }
 }

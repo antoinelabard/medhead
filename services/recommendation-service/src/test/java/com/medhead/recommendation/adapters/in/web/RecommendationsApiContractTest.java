@@ -90,18 +90,40 @@ class RecommendationsApiContractTest extends IntegrationTest {
         assertThat(response.get("distanceMeters").asLong()).isBetween(1L, 3_000L);
     }
 
-    @Test
-    void noSuitableHospitalIsA422ProblemDetail() throws Exception {
+    private JsonNode refusal(String specialty, double latitude, double longitude) throws Exception {
         String body = mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
-                        .content(request("paediatric-cardiology", 10.0, 10.0)))
+                        .content(request(specialty, latitude, longitude)))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andReturn().getResponse().getContentAsString();
-
         JsonNode problem = jsonMapper.readTree(body);
         assertThat(schema("/components/schemas/ProblemDetail").validate(problem)).isEmpty();
-        assertThat(problem.get("type").asString()).isEqualTo("urn:medhead:problem:no-hospital-available");
         assertThat(problem.get("status").asInt()).isEqualTo(422);
+        return problem;
+    }
+
+    @Test
+    void noSuitableHospitalIsA422ProblemDetailWithItsReason() throws Exception {
+        JsonNode problem = refusal("paediatric-cardiology", 51.5580, -0.2770);
+
+        assertThat(problem.get("type").asString()).isEqualTo("urn:medhead:problem:no-hospital-available");
+        assertThat(problem.get("reason").asString()).isEqualTo("specialty-not-offered");
+    }
+
+    @Test
+    void specialtyOutsideTheNhsReferenceIsA422UnknownSpecialty() throws Exception {
+        JsonNode problem = refusal("made-up-specialty", 51.5580, -0.2770);
+
+        assertThat(problem.get("type").asString()).isEqualTo("urn:medhead:problem:unknown-specialty");
+        assertThat(problem.has("reason")).isFalse();
+    }
+
+    @Test
+    void locationOutsideTheServiceAreaIsA422LocationOutOfArea() throws Exception {
+        JsonNode problem = refusal("geriatric-medicine", 48.8566, 2.3522);
+
+        assertThat(problem.get("type").asString()).isEqualTo("urn:medhead:problem:location-out-of-area");
+        assertThat(problem.get("detail").asString()).doesNotContain("48.85").doesNotContain("2.35");
     }
 
     @ParameterizedTest
@@ -130,9 +152,12 @@ class RecommendationsApiContractTest extends IntegrationTest {
         mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
                 .content(request("Geriatric-Medicine-Typo", 10.0123, 10.0456)));
         mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
-                .content(request("paediatric-cardiology", 10.0123, 10.0456)));
+                .content(request("paediatric-cardiology", 51.5123, -0.1456)));
+        mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+                .content(request("made-up-specialty", 51.5123, -0.1456)));
 
         assertThat(output).doesNotContain("10.0123").doesNotContain("10.0456").doesNotContain("97.0789")
+                .doesNotContain("51.5123").doesNotContain("-0.1456").doesNotContain("made-up-specialty")
                 .doesNotContain("geriatric-medicine").doesNotContain("Geriatric-Medicine-Typo")
                 .doesNotContain("paediatric-cardiology");
     }

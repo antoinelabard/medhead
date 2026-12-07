@@ -61,7 +61,10 @@ paths:
                 $ref: '#/components/schemas/ProblemDetail'
         '422':
           description: >-
-            Aucun hôpital convenable (type urn:medhead:problem:no-hospital-available)
+            Requête bien formée mais refusée par une règle métier, distinguée par `type` :
+            `urn:medhead:problem:unknown-specialty` (spécialité absente du référentiel NHS),
+            `urn:medhead:problem:location-out-of-area` (position hors de la zone couverte),
+            `urn:medhead:problem:no-hospital-available` (aucun hôpital convenable, motif dans `reason`).
           content:
             application/problem+json:
               schema:
@@ -166,3 +169,9 @@ components:
         instance:
           type: string
           format: uri-reference
+        reason:
+          type: string
+          description: >-
+            Motif de `no-hospital-available` : `specialty-not-offered` (aucun hôpital connu n'offre la
+            spécialité) ou `no-bed-available` (elle est offerte, mais aucun hôpital n'a de lit disponible).
+          enum: [specialty-not-offered, no-bed-available]

@@ -7,6 +7,7 @@ import com.medhead.recommendation.application.UpdateLocalView;
 import com.medhead.recommendation.application.port.SpecialtyCatalog;
 import com.medhead.recommendation.application.port.TravelDistancePort;
 import com.medhead.recommendation.domain.LocalHospitalView;
+import com.medhead.recommendation.domain.ServiceArea;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -29,8 +30,9 @@ class ApplicationConfiguration {
 
     @Bean
     RecommendHospital recommendHospital(LocalHospitalView localHospitalView, TravelDistancePort travelDistancePort,
+                                        SpecialtyCatalog specialtyCatalog, ServiceArea serviceArea,
                                         RoutingProperties routing) {
-        return new RecommendHospital(localHospitalView, travelDistancePort,
+        return new RecommendHospital(localHospitalView, travelDistancePort, specialtyCatalog, serviceArea,
                 new RecommendHospital.Settings(routing.candidates(), routing.detourFactor()));
     }
 

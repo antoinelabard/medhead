@@ -74,6 +74,74 @@ class HospitalRecommenderTest {
                 .isThrownBy(() -> HospitalRecommender.byRoad(shortlist, List.of(OptionalDouble.of(1))));
     }
 
+    private static CandidateHospital atCamden(String name, int beds) {
+        return new CandidateHospital(UUID.randomUUID(), name, new GeoPoint(51.5390, -0.1426), Set.of("rheumatology"),
+                beds);
+    }
+
+    @Test
+    void equalRoadDistanceIsWonByMoreBedsThenFrenchAlphabeticalName() {
+        CandidateHospital ada = atCamden("Hôpital Ada", 2);
+        CandidateHospital zoe = atCamden("Hôpital Zoé", 4);
+        CandidateHospital babbage = atCamden("Hôpital Babbage", 4);
+        List<CandidateHospital> shortlist = List.of(ada, zoe, babbage);
+        // Égalité au mètre près : 1 200,3 m et 1 199,8 m s'arrondissent à 1 200 m.
+        List<OptionalDouble> distances = List.of(OptionalDouble.of(1_200.3), OptionalDouble.of(1_199.8),
+                OptionalDouble.of(1_200.0));
+
+        assertThat(HospitalRecommender.byRoad(shortlist, distances))
+                .hasValueSatisfying(r -> assertThat(r.hospital()).isEqualTo(babbage));
+        assertThat(HospitalRecommender.byRoad(List.of(zoe, ada), List.of(OptionalDouble.of(1_200),
+                OptionalDouble.of(1_200)))).hasValueSatisfying(r -> assertThat(r.hospital()).isEqualTo(zoe));
+    }
+
+    @Test
+    void shortlistBreaksTiesAtTheKthPlaceLikeTheDecision() {
+        CandidateHospital ada = atCamden("Hôpital Ada", 2);
+        CandidateHospital zoe = atCamden("Hôpital Zoé", 4);
+        CandidateHospital babbage = atCamden("Hôpital Babbage", 4);
+        GeoPoint near = new GeoPoint(51.54, -0.14);
+
+        for (List<CandidateHospital> order : List.of(List.of(ada, zoe, babbage), List.of(zoe, babbage, ada),
+                List.of(babbage, ada, zoe))) {
+            assertThat(HospitalRecommender.shortlist("rheumatology", near, order, 1)).containsExactly(babbage);
+            assertThat(HospitalRecommender.shortlist("rheumatology", near, order, 2)).containsExactly(babbage, zoe);
+        }
+    }
+
+    @Test
+    void frenchOrderIgnoresAccentsAndCaseBeforeTheyMatter() {
+        CandidateHospital eloise = atCamden("Hôpital Éloïse", 4);
+        CandidateHospital emile = atCamden("hôpital Emile", 4);
+
+        assertThat(HospitalRecommender.byRoad(List.of(emile, eloise),
+                List.of(OptionalDouble.of(500), OptionalDouble.of(500))))
+                .hasValueSatisfying(r -> assertThat(r.hospital()).isEqualTo(eloise));
+    }
+
+    @Test
+    void crowFlightFallbackAppliesTheSameTieBreak() {
+        CandidateHospital ada = atCamden("Hôpital Ada", 2);
+        CandidateHospital zoe = atCamden("Hôpital Zoé", 4);
+        CandidateHospital babbage = atCamden("Hôpital Babbage", 4);
+
+        assertThat(HospitalRecommender.byCrowFlight(new GeoPoint(51.54, -0.14), List.of(ada, zoe, babbage), 1.3))
+                .hasValueSatisfying(r -> {
+                    assertThat(r.hospital()).isEqualTo(babbage);
+                    assertThat(r.degraded()).isTrue();
+                });
+    }
+
+    @Test
+    void noHospitalReasonDistinguishesMissingSpecialtyFromMissingBeds() {
+        assertThat(HospitalRecommender.noHospitalReason("vascular-surgery", SCENARIO))
+                .isEqualTo(NoHospitalReason.SPECIALTY_NOT_OFFERED);
+        assertThat(HospitalRecommender.noHospitalReason("cardiology", List.of(JULIA_CRUSHER)))
+                .isEqualTo(NoHospitalReason.NO_BED_AVAILABLE);
+        assertThat(HospitalRecommender.noHospitalReason("cardiology", List.of()))
+                .isEqualTo(NoHospitalReason.SPECIALTY_NOT_OFFERED);
+    }
+
     @Test
     void crowFlightFallbackAppliesTheDetourFactorAndIsDegraded() {
         double crow = NEAR_FRED_BROOKS.distanceMetersTo(FRED_BROOKS.location());

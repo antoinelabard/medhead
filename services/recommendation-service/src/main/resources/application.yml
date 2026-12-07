@@ -41,6 +41,8 @@ logging:
 medhead:
   recommendation-service:
     specialties-file: ${MEDHEAD_RECOMMENDATION_SERVICE_SPECIALTIES_FILE:classpath:reference/specialties.json}
+    # Zone couverte : emprise de l'extrait OSRM ; une urgence hors zone est refusée (location-out-of-area).
+    service-area-file: ${MEDHEAD_RECOMMENDATION_SERVICE_SERVICE_AREA_FILE:classpath:area/bbox.json}
     # Distances routières par routing-service (OSRM), AD-8.
     routing:
       url: ${MEDHEAD_RECOMMENDATION_SERVICE_ROUTING_URL:http://localhost:5000}
