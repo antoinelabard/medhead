@@ -122,10 +122,30 @@ services:
         condition: service_completed_successfully
       hospital-registry:
         condition: service_healthy
+      routing-service:
+        condition: service_healthy
     environment:
+      MEDHEAD_RECOMMENDATION_SERVICE_ROUTING_URL: http://routing-service:5000
+      MEDHEAD_RECOMMENDATION_SERVICE_ROUTING_TIMEOUT: ${MEDHEAD_RECOMMENDATION_SERVICE_ROUTING_TIMEOUT:-80ms}
+      MEDHEAD_RECOMMENDATION_SERVICE_ROUTING_CANDIDATES: ${MEDHEAD_RECOMMENDATION_SERVICE_ROUTING_CANDIDATES:-5}
+      MEDHEAD_RECOMMENDATION_SERVICE_ROUTING_DETOUR_FACTOR: ${MEDHEAD_RECOMMENDATION_SERVICE_ROUTING_DETOUR_FACTOR:-1.3}
       MEDHEAD_RECOMMENDATION_SERVICE_SPECIALTIES_FILE: ${MEDHEAD_RECOMMENDATION_SERVICE_SPECIALTIES_FILE:-file:/app/reference/specialties.json}
       MEDHEAD_RECOMMENDATION_SERVICE_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     healthcheck: *java-readiness
+    restart: unless-stopped
+
+  # Distances routières (AD-8) : OSRM et l'extrait du Grand Londres, image publiée par .github/workflows/osrm-data.yml.
+  # Ne connaît pas les hôpitaux ; joignable seulement sur backend.
+  routing-service:
+    image: ghcr.io/antoinelabard/medhead-osrm-data:2026-01-01
+    profiles: [app]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:5000/nearest/v1/driving/-0.1276,51.5072"]
+      interval: 10s
+      timeout: 3s
+      start_period: 20s
+      retries: 6
     restart: unless-stopped
 
   # Base de hospital-registry seul (AD-13) ; le mot de passe vient de .env, jamais du dépôt.
@@ -167,7 +187,7 @@ services:
       MEDHEAD_HOSPITAL_REGISTRY_DB_USERNAME: medhead
       MEDHEAD_HOSPITAL_REGISTRY_DB_PASSWORD: ${MEDHEAD_POSTGRES_PASSWORD:?MEDHEAD_POSTGRES_PASSWORD doit être défini dans .env (copier .env.example)}
       MEDHEAD_HOSPITAL_REGISTRY_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      MEDHEAD_HOSPITAL_REGISTRY_FIXTURES: ${MEDHEAD_HOSPITAL_REGISTRY_FIXTURES:-file:/app/fixtures/scenario.json}
+      MEDHEAD_HOSPITAL_REGISTRY_FIXTURES: ${MEDHEAD_HOSPITAL_REGISTRY_FIXTURES:-file:/app/fixtures/scenario.json,file:/app/fixtures/road-vs-crow.json}
     healthcheck: *java-readiness
     restart: unless-stopped
 

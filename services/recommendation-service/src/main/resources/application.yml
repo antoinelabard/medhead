@@ -41,3 +41,9 @@ logging:
 medhead:
   recommendation-service:
     specialties-file: ${MEDHEAD_RECOMMENDATION_SERVICE_SPECIALTIES_FILE:classpath:reference/specialties.json}
+    # Distances routières par routing-service (OSRM), AD-8.
+    routing:
+      url: ${MEDHEAD_RECOMMENDATION_SERVICE_ROUTING_URL:http://localhost:5000}
+      timeout: ${MEDHEAD_RECOMMENDATION_SERVICE_ROUTING_TIMEOUT:80ms}
+      candidates: ${MEDHEAD_RECOMMENDATION_SERVICE_ROUTING_CANDIDATES:5}
+      detour-factor: ${MEDHEAD_RECOMMENDATION_SERVICE_ROUTING_DETOUR_FACTOR:1.3}

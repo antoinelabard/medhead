@@ -1,0 +1,7 @@
+{
+  "description": "Emprise de l'extrait OpenStreetMap du Grand Londres servi par routing-service (Geofabrik greater-london-260101, polygone greater-london.poly). Tout jeu factice s'y trouve ; une urgence hors de cette emprise sera refusée (location-out-of-area).",
+  "minLatitude": 51.28554,
+  "maxLatitude": 51.69344,
+  "minLongitude": -0.511482,
+  "maxLongitude": 0.335437
+}

@@ -1,0 +1,18 @@
+[
+  {
+    "code": "beckton",
+    "name": "Hôpital de Beckton",
+    "latitude": 51.5160,
+    "longitude": 0.0700,
+    "availableBeds": 3,
+    "specialties": ["neurosurgery"]
+  },
+  {
+    "code": "plumstead",
+    "name": "Hôpital de Plumstead",
+    "latitude": 51.4890,
+    "longitude": 0.0590,
+    "availableBeds": 3,
+    "specialties": ["neurosurgery"]
+  }
+]

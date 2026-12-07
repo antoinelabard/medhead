@@ -104,6 +104,7 @@
                 <targetPath>fixtures</targetPath>
                 <includes>
                     <include>scenario.json</include>
+                    <include>road-vs-crow.json</include>
                 </includes>
             </resource>
         </resources>

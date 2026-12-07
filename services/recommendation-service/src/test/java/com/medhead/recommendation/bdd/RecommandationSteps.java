@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.medhead.recommendation.domain.CandidateHospital;
+import com.medhead.recommendation.domain.GeoPoint;
 import com.medhead.recommendation.domain.LocalHospitalView;
 import com.medhead.recommendation.support.StateEventPublisher;
 import io.cucumber.java.fr.Alors;
@@ -41,16 +42,22 @@ public class RecommandationSteps {
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private MockHttpServletResponse response;
+    private GeoPoint emergency;
 
     @Étantdonné("les hôpitaux du jeu {string}")
     public void lesHopitauxDuJeu(String fixture) {
+        Set<UUID> published;
         try (StateEventPublisher publisher = new StateEventPublisher(bootstrapServers)) {
-            publisher.publishFixture(fixture);
+            published = Set.copyOf(publisher.publishFixture(fixture));
         }
-        Set<UUID> scenario = Set.of(StateEventPublisher.hospitalId("fred-brooks"),
-                StateEventPublisher.hospitalId("julia-crusher"), StateEventPublisher.hospitalId("beverly-bashir"));
         await().atMost(Duration.ofSeconds(20)).until(() -> view.candidates().stream()
-                .map(CandidateHospital::hospitalId).filter(scenario::contains).count() == scenario.size());
+                .map(CandidateHospital::hospitalId).filter(published::contains).count() == published.size());
+    }
+
+    @Quand("une urgence en {string} est signalée aux coordonnées {string}")
+    public void uneUrgenceEstSignaleeAuxCoordonnees(String specialty, String coordinates) throws Exception {
+        String[] latLon = coordinates.split(",");
+        request(specialty, Double.parseDouble(latLon[0].strip()), Double.parseDouble(latLon[1].strip()));
     }
 
     @Quand("une urgence en {string} est signalée près de l'hôpital {string}")
@@ -58,9 +65,12 @@ public class RecommandationSteps {
         CandidateHospital hospital = view.candidates().stream().filter(h -> h.name().equals(hospitalName))
                 .findFirst().orElseThrow();
         // Quelques centaines de mètres au nord-est de l'hôpital.
-        Map<String, Object> request = Map.of("specialty", specialty,
-                "latitude", hospital.location().latitude() + 0.002,
-                "longitude", hospital.location().longitude() + 0.002);
+        request(specialty, hospital.location().latitude() + 0.002, hospital.location().longitude() + 0.002);
+    }
+
+    private void request(String specialty, double latitude, double longitude) throws Exception {
+        emergency = new GeoPoint(latitude, longitude);
+        Map<String, Object> request = Map.of("specialty", specialty, "latitude", latitude, "longitude", longitude);
         response = mockMvc.perform(post("/api/v1/recommendations").contentType(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsString(request))).andReturn().getResponse();
     }
@@ -71,9 +81,19 @@ public class RecommandationSteps {
         assertThat(body().at("/hospital/name").asString()).isEqualTo(hospitalName);
     }
 
-    @Et("la recommandation est estimée à vol d'oiseau")
-    public void laRecommandationEstEstimeeAVolDOiseau() throws Exception {
-        assertThat(body().get("degraded").asBoolean()).isTrue();
+    @Et("la recommandation suit la distance routière")
+    public void laRecommandationSuitLaDistanceRoutiere() throws Exception {
+        assertThat(body().get("degraded").asBoolean()).isFalse();
+    }
+
+    @Et("l'hôpital {string} est plus proche à vol d'oiseau que l'hôpital recommandé")
+    public void lHopitalEstPlusProcheAVolDOiseau(String closerByCrow) throws Exception {
+        CandidateHospital closer = view.candidates().stream().filter(h -> h.name().equals(closerByCrow))
+                .findFirst().orElseThrow();
+        JsonNode recommended = body().get("hospital");
+        double recommendedCrow = emergency.distanceMetersTo(new GeoPoint(
+                recommended.get("latitude").asDouble(), recommended.get("longitude").asDouble()));
+        assertThat(emergency.distanceMetersTo(closer.location())).isLessThan(recommendedCrow);
     }
 
     private JsonNode body() throws Exception {

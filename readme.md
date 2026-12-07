@@ -46,6 +46,7 @@ Ce que la commande démarre :
 | `recommendation-service` | API REST (`/api/v1/…`) : spécialités et recommandation, depuis sa copie locale des hôpitaux | via `edge` |
 | `hospital-registry` | seul écrivain des données hospitalières : importe les jeux factices au démarrage et publie l'état de chaque hôpital sur Kafka | non |
 | `postgres` | base PostgreSQL de `hospital-registry`, et de lui seul | non |
+| `routing-service` | OSRM : distances routières sur l'extrait OpenStreetMap du Grand Londres (image `medhead-osrm-data`) | non |
 | `kafka` | bus d'événements (KRaft, un nœud, auto-création des topics désactivée) | non |
 | `kafka-init` | crée ou aligne les topics de `infra/kafka/topics.yaml`, puis s'arrête ; les services l'attendent | non |
 
@@ -93,7 +94,7 @@ cd frontend && npm ci && npm run test:ci && npm run build
 
 | Commande | Effet |
 | --- | --- |
-| `./mvnw -B verify` | build et tests Java de tous les modules (JUnit, ArchUnit, contrat OpenAPI, intégration PostgreSQL et Kafka par Testcontainers, qui exige Docker) ; rapports dans `services/*/target/surefire-reports/` |
+| `./mvnw -B verify` | build et tests Java de tous les modules (JUnit, ArchUnit, contrat OpenAPI, intégration PostgreSQL, Kafka et OSRM par Testcontainers, qui exige Docker) ; rapports dans `services/*/target/surefire-reports/` |
 | `npm ci` (dans `frontend/`) | installe les dépendances et génère le client OpenAPI |
 | `npm run test:ci` | tests Vitest une fois, avec rapport JUnit dans `frontend/test-results/` |
 | `npm test` | tests Vitest en mode surveillance |
@@ -218,7 +219,7 @@ En cours. Livré :
 - `hospital-registry` importe au démarrage les hôpitaux factices de `contracts/fixtures/` (par défaut `scenario.json` : Fred Brooks, Julia Crusher et Beverly Bashir, dans le Grand Londres), choisis par `MEDHEAD_HOSPITAL_REGISTRY_FIXTURES`. Il les enregistre dans PostgreSQL (schéma géré par Flyway) et publie l'état complet de chaque hôpital sur deux topics compactés : `medhead.hospitals.hospital-profile-changed.v1` (nom, position, spécialités) et `medhead.beds.hospital-capacity-changed.v1` (lits disponibles).
 - Publication fiable par outbox : chaque changement est écrit avec sa ligne d'outbox dans une même transaction, puis un relais unique l'envoie à Kafka dans l'ordre. Les événements sont au format CloudEvents (en-têtes `ce_*`), clé `hospitalId`, avec une `version` croissante par hôpital et par topic ; leurs JSON Schema sont dans `contracts/events/`. Un redémarrage avec les mêmes données ne publie rien.
 
-- `recommendation-service` tient en mémoire une copie locale de l'état des hôpitaux, reconstruite depuis ces deux topics à chaque démarrage ; il ne se déclare prêt (readiness) qu'une fois la copie rattrapée. Il sert `POST /api/v1/recommendations` : l'hôpital le plus proche qui offre la spécialité avec au moins un lit disponible. La distance est pour l'instant à vol d'oiseau, d'où `degraded: true` ; la distance routière (OSRM) arrive avec la story suivante. Sans hôpital convenable, la réponse est un 422 `urn:medhead:problem:no-hospital-available` au format Problem Details. Les coordonnées voyagent dans le corps de la requête et ne sont ni conservées ni journalisées.
+- `recommendation-service` tient en mémoire une copie locale de l'état des hôpitaux, reconstruite depuis ces deux topics à chaque démarrage ; il ne se déclare prêt (readiness) qu'une fois la copie rattrapée. Il sert `POST /api/v1/recommendations` : l'hôpital le plus proche qui offre la spécialité avec au moins un lit disponible. Les cinq candidats les plus proches à vol d'oiseau sont départagés par la distance réellement à parcourir, calculée par `routing-service` (OSRM) ; si OSRM ne répond pas dans le délai (80 ms par défaut), le plus proche à vol d'oiseau est retenu, sa distance multipliée par 1,3, et la réponse porte `degraded: true`. Sans hôpital convenable, la réponse est un 422 `urn:medhead:problem:no-hospital-available` au format Problem Details. Les coordonnées voyagent dans le corps de la requête et ne sont ni conservées ni journalisées.
 - Les critères métier sont des scénarios Cucumber en français, dans `services/recommendation-service/src/test/resources/features/`, exécutés par `./mvnw verify` et rapportés avec les autres tests.
 
 Demander une recommandation (urgence cardiologique près de l'hôpital Fred Brooks) :
@@ -229,6 +230,16 @@ curl -sk -X POST https://localhost/api/v1/recommendations \
   -d '{"specialty":"cardiology","latitude":51.499,"longitude":-0.119}'
 ```
 
+La distance routière l'emporte sur le vol d'oiseau (jeu `road-vs-crow`, de part et d'autre de la Tamise) : depuis Thamesmead, l'hôpital de Beckton est le plus proche à vol d'oiseau (3,5 km) mais à 10 km par la route ; l'hôpital de Plumstead, à 6,8 km par la route, est recommandé.
+
+```bash
+curl -sk -X POST https://localhost/api/v1/recommendations \
+  -H 'Content-Type: application/json' \
+  -d '{"specialty":"neurosurgery","latitude":51.5040,"longitude":0.1160}'
+```
+
+Image de données OSRM : `infra/osrm/Dockerfile` télécharge l'extrait Geofabrik du Grand Londres du 1er janvier 2026 (instantané conservé, vérifié par sa somme sha256), le prétraite (profil voiture, algorithme MLD) et sert OSRM 26.11.0. Le workflow « Données OSRM » (`.github/workflows/osrm-data.yml`) la publie dans GHCR sous `ghcr.io/<owner>/medhead-osrm-data:2026-01-01`, à la main ou à chaque push modifiant `infra/osrm/`. Le package est public : Compose et les tests la récupèrent sans connexion. Emprise de l'extrait : `contracts/fixtures/bbox.json`, où se trouve tout jeu factice. Changer d'extrait : dans le Dockerfile, modifier `OSRM_EXTRACT_URL`, la somme sha256 de `ADD --checksum` et `OSRM_DATA_TAG` (une étiquette déjà publiée n'est jamais réécrite, sauf republication demandée à la main), puis l'étiquette dans `compose.yaml` et dans `IntegrationTest`. Pour construire l'image en local : `docker build infra/osrm -t ghcr.io/antoinelabard/medhead-osrm-data:2026-01-01`.
+
 Voir les événements publiés :
 
 ```bash
@@ -237,7 +248,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
   --property print.key=true --property print.headers=true
 ```
 
-Les tests d'intégration et les scénarios démarrent PostgreSQL et Kafka avec Testcontainers : Docker doit être disponible pour `./mvnw verify`.
+Les tests d'intégration et les scénarios démarrent PostgreSQL, Kafka et OSRM avec Testcontainers : Docker doit être disponible pour `./mvnw verify`.
 
 ### Page de recherche
 

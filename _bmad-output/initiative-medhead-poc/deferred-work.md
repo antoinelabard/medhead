@@ -23,3 +23,7 @@ Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiée
 - source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-post-api-v1-recommendations-renvoie-fred-brooks-depuis-la-co-plan.md`
   summary: L'étape Cucumber « les hôpitaux du jeu » doit attendre l'application des versions qu'elle vient de publier, pas seulement la présence des hôpitaux.
   evidence: `RecommandationSteps.lesHopitauxDuJeu` attend la présence des trois hôpitaux, déjà présents dès le second scénario ; sans effet tant que les données sont identiques, mais nécessaire quand un scénario consomme un lit et recharge le jeu (AD-17, story 5).
+
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-les-distances-routieres-departagent-les-candidats-via-osrm-plan.md`
+  summary: Préchauffer le client OSRM avant que recommendation-service se déclare prêt, pour que la première recommandation après un démarrage ne retombe pas sur le vol d'oiseau.
+  evidence: Après `docker compose up`, le premier appel a dépassé les 80 ms (ResourceAccessException, `degraded: true`) ; les cinq suivants ont répondu par la route en 10 à 50 ms. Relève de la story 7 (délai OSRM et disjoncteur).
