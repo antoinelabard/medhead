@@ -19,3 +19,7 @@ Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiée
 - source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-post-api-v1-recommendations-renvoie-fred-brooks-a-partir-des-plan.md`
   summary: `POST /api/v1/recommendations` depuis la copie locale alimentée par Kafka, avec le scénario Cucumber Fred Brooks.
   evidence: plan de la story 2.1 d'environ 3 000 tokens ; l'utilisateur a choisi de scinder le 2026-12-07 ; repris comme story 9 de epic-recommandation-hopital.
+
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-post-api-v1-recommendations-renvoie-fred-brooks-depuis-la-co-plan.md`
+  summary: L'étape Cucumber « les hôpitaux du jeu » doit attendre l'application des versions qu'elle vient de publier, pas seulement la présence des hôpitaux.
+  evidence: `RecommandationSteps.lesHopitauxDuJeu` attend la présence des trois hôpitaux, déjà présents dès le second scénario ; sans effet tant que les données sont identiques, mais nécessaire quand un scénario consomme un lit et recharge le jeu (AD-17, story 5).

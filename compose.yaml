@@ -114,11 +114,17 @@ services:
       dockerfile: services/recommendation-service/Dockerfile
     profiles: [app]
     networks: [backend]
+    # Attend que le registre ait démarré (base prête, jeux importés dans l'outbox) pour réduire le risque d'une
+    # copie locale vide : le relais publie de façon asynchrone, rien ne garantit que les topics soient déjà remplis.
+    # La readiness attend ensuite que la copie ait rattrapé les topics d'état tels qu'ils étaient au démarrage (AD-7).
     depends_on:
       kafka-init:
         condition: service_completed_successfully
+      hospital-registry:
+        condition: service_healthy
     environment:
       MEDHEAD_RECOMMENDATION_SERVICE_SPECIALTIES_FILE: ${MEDHEAD_RECOMMENDATION_SERVICE_SPECIALTIES_FILE:-file:/app/reference/specialties.json}
+      MEDHEAD_RECOMMENDATION_SERVICE_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     healthcheck: *java-readiness
     restart: unless-stopped
 

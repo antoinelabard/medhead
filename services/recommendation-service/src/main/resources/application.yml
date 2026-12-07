@@ -7,6 +7,8 @@ spring:
   threads:
     virtual:
       enabled: true
+  kafka:
+    bootstrap-servers: ${MEDHEAD_RECOMMENDATION_SERVICE_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
 
 server:
   port: ${MEDHEAD_RECOMMENDATION_SERVICE_PORT:8080}
@@ -23,6 +25,10 @@ management:
     health:
       probes:
         enabled: true
+      group:
+        # Prête seulement quand la copie locale est rattrapée (AD-7).
+        readiness:
+          include: readinessState,localView
 
 logging:
   structured:
