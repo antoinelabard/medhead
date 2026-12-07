@@ -108,6 +108,14 @@
                     <include>specialties.json</include>
                 </includes>
             </resource>
+            <!-- Zone couverte par le calcul routier (emprise de l'extrait OSRM), embarquée dans le jar -->
+            <resource>
+                <directory>${medhead.contracts.dir}/fixtures</directory>
+                <targetPath>area</targetPath>
+                <includes>
+                    <include>bbox.json</include>
+                </includes>
+            </resource>
         </resources>
         <plugins>
             <plugin>

@@ -1,0 +1,26 @@
+[
+  {
+    "code": "ada",
+    "name": "Hôpital Ada",
+    "latitude": 51.5390,
+    "longitude": -0.1426,
+    "availableBeds": 2,
+    "specialties": ["rheumatology"]
+  },
+  {
+    "code": "zoe",
+    "name": "Hôpital Zoé",
+    "latitude": 51.5390,
+    "longitude": -0.1426,
+    "availableBeds": 4,
+    "specialties": ["rheumatology"]
+  },
+  {
+    "code": "babbage",
+    "name": "Hôpital Babbage",
+    "latitude": 51.5390,
+    "longitude": -0.1426,
+    "availableBeds": 4,
+    "specialties": ["rheumatology"]
+  }
+]

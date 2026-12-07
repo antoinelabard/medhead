@@ -75,6 +75,17 @@ public class RecommandationSteps {
                 .content(jsonMapper.writeValueAsString(request))).andReturn().getResponse();
     }
 
+    @Alors("la demande est refusée pour le motif {string}")
+    public void laDemandeEstRefusee(String code) throws Exception {
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(body().get("type").asString()).isEqualTo("urn:medhead:problem:" + code);
+    }
+
+    @Et("la raison donnée est {string}")
+    public void laRaisonDonneeEst(String reason) throws Exception {
+        assertThat(body().get("reason").asString()).isEqualTo(reason);
+    }
+
     @Alors("l'hôpital {string} est recommandé")
     public void lHopitalEstRecommande(String hospitalName) throws Exception {
         assertThat(response.getStatus()).isEqualTo(200);

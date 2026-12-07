@@ -5,8 +5,10 @@ import com.medhead.recommendation.adapters.in.web.api.model.Recommendation;
 import com.medhead.recommendation.adapters.in.web.api.model.RecommendationRequest;
 import com.medhead.recommendation.adapters.in.web.api.model.RecommendedHospital;
 import com.medhead.recommendation.application.RecommendHospital;
+import com.medhead.recommendation.application.RecommendationResult;
 import com.medhead.recommendation.domain.CandidateHospital;
 import com.medhead.recommendation.domain.GeoPoint;
+import com.medhead.recommendation.domain.NoHospitalReason;
 import java.net.URI;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -16,12 +18,16 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Adaptateur entrant REST de la recommandation, implémentant l'interface générée depuis le contrat OpenAPI (AD-12).
- * Ni la spécialité ni les coordonnées de l'urgence ne sont journalisées (AD-15).
+ * Les refus métier sont des Problem Details RFC 9457 en 422, distingués par leur {@code type}
+ * {@code urn:medhead:problem:<code>} (AD-9). Ni la spécialité ni les coordonnées ne sont journalisées ni renvoyées
+ * dans un refus (AD-15).
  */
 @RestController
 class RecommendationsController implements RecommendationsApi {
 
     static final URI NO_HOSPITAL_AVAILABLE = URI.create("urn:medhead:problem:no-hospital-available");
+    static final URI UNKNOWN_SPECIALTY = URI.create("urn:medhead:problem:unknown-specialty");
+    static final URI LOCATION_OUT_OF_AREA = URI.create("urn:medhead:problem:location-out-of-area");
 
     private final RecommendHospital recommendHospital;
 
@@ -32,10 +38,14 @@ class RecommendationsController implements RecommendationsApi {
     @Override
     public ResponseEntity<Recommendation> recommendHospital(RecommendationRequest request) {
         GeoPoint emergency = new GeoPoint(request.getLatitude(), request.getLongitude());
-        return recommendHospital.recommend(request.getSpecialty(), emergency)
-                .map(RecommendationsController::toDto)
-                .map(ResponseEntity::ok)
-                .orElseThrow(RecommendationsController::noHospitalAvailable);
+        return switch (recommendHospital.recommend(request.getSpecialty(), emergency)) {
+            case RecommendationResult.Recommended recommended -> ResponseEntity.ok(toDto(recommended.recommendation()));
+            case RecommendationResult.UnknownSpecialty ignored -> throw refusal(UNKNOWN_SPECIALTY,
+                    "Spécialité inconnue", "La spécialité demandée n'appartient pas au référentiel NHS.");
+            case RecommendationResult.OutOfArea ignored -> throw refusal(LOCATION_OUT_OF_AREA,
+                    "Localisation hors zone", "La position de l'urgence est hors de la zone couverte.");
+            case RecommendationResult.NoHospitalAvailable none -> throw noHospitalAvailable(none.reason());
+        };
     }
 
     private static Recommendation toDto(com.medhead.recommendation.domain.Recommendation recommendation) {
@@ -46,11 +56,24 @@ class RecommendationsController implements RecommendationsApi {
                 recommendation.distanceMeters(), recommendation.degraded());
     }
 
-    private static ErrorResponseException noHospitalAvailable() {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT,
-                "Aucun hôpital n'offre la spécialité demandée avec un lit disponible.");
-        problem.setType(NO_HOSPITAL_AVAILABLE);
-        problem.setTitle("Aucun hôpital disponible");
+    private static ErrorResponseException noHospitalAvailable(NoHospitalReason reason) {
+        ErrorResponseException refusal = switch (reason) {
+            case SPECIALTY_NOT_OFFERED -> refusal(NO_HOSPITAL_AVAILABLE, "Aucun hôpital disponible",
+                    "Aucun hôpital connu n'offre la spécialité demandée.");
+            case NO_BED_AVAILABLE -> refusal(NO_HOSPITAL_AVAILABLE, "Aucun hôpital disponible",
+                    "Les hôpitaux qui offrent la spécialité demandée n'ont aucun lit disponible.");
+        };
+        refusal.getBody().setProperty("reason", switch (reason) {
+            case SPECIALTY_NOT_OFFERED -> "specialty-not-offered";
+            case NO_BED_AVAILABLE -> "no-bed-available";
+        });
+        return refusal;
+    }
+
+    private static ErrorResponseException refusal(URI type, String title, String detail) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, detail);
+        problem.setType(type);
+        problem.setTitle(title);
         return new ErrorResponseException(HttpStatus.UNPROCESSABLE_CONTENT, problem, null);
     }
 }

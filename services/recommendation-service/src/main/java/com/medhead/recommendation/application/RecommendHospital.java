@@ -1,5 +1,6 @@
 package com.medhead.recommendation.application;
 
+import com.medhead.recommendation.application.port.SpecialtyCatalog;
 import com.medhead.recommendation.application.port.TravelDistancePort;
 import com.medhead.recommendation.application.port.TravelDistanceUnavailableException;
 import com.medhead.recommendation.domain.CandidateHospital;
@@ -7,26 +8,36 @@ import com.medhead.recommendation.domain.GeoPoint;
 import com.medhead.recommendation.domain.HospitalRecommender;
 import com.medhead.recommendation.domain.LocalHospitalView;
 import com.medhead.recommendation.domain.Recommendation;
+import com.medhead.recommendation.domain.ServiceArea;
+import com.medhead.recommendation.domain.Specialty;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Cas d'usage : recommander l'hôpital compétent le plus proche par la route (AD-7, AD-8, AD-9). Les candidats
  * viennent de la copie locale ; seuls les {@code k} plus proches à vol d'oiseau sont soumis au calcul routier. Si les
- * distances routières manquent, la recommandation se replie sur le vol d'oiseau et est marquée dégradée. La demande
- * n'est pas conservée.
+ * distances routières manquent, la recommandation se replie sur le vol d'oiseau et est marquée dégradée. Avant toute
+ * recherche, la spécialité doit appartenir au référentiel NHS et la position à la zone couverte. La demande n'est pas
+ * conservée.
  */
 public class RecommendHospital {
 
     private final LocalHospitalView view;
     private final TravelDistancePort travelDistance;
+    private final Set<String> knownSpecialties;
+    private final ServiceArea serviceArea;
     private final Settings settings;
 
-    public RecommendHospital(LocalHospitalView view, TravelDistancePort travelDistance, Settings settings) {
+    public RecommendHospital(LocalHospitalView view, TravelDistancePort travelDistance, SpecialtyCatalog specialties,
+                             ServiceArea serviceArea, Settings settings) {
         this.view = Objects.requireNonNull(view, "view");
         this.travelDistance = Objects.requireNonNull(travelDistance, "travelDistance");
+        this.knownSpecialties = specialties.findAll().stream().map(Specialty::code).collect(Collectors.toUnmodifiableSet());
+        this.serviceArea = Objects.requireNonNull(serviceArea, "serviceArea");
         this.settings = Objects.requireNonNull(settings, "settings");
     }
 
@@ -35,25 +46,37 @@ public class RecommendHospital {
      *
      * @param specialty code de la spécialité demandée
      * @param emergency position de l'urgence
-     * @return la recommandation, vide si aucun hôpital n'offre la spécialité avec un lit disponible
+     * @return l'hôpital recommandé, ou le refus : spécialité inconnue, hors zone, ou aucun hôpital avec son motif
      */
-    public Optional<Recommendation> recommend(String specialty, GeoPoint emergency) {
-        List<CandidateHospital> shortlist = HospitalRecommender.shortlist(specialty, emergency, view.candidates(),
+    public RecommendationResult recommend(String specialty, GeoPoint emergency) {
+        if (!knownSpecialties.contains(specialty)) {
+            return new RecommendationResult.UnknownSpecialty();
+        }
+        if (!serviceArea.contains(emergency)) {
+            return new RecommendationResult.OutOfArea();
+        }
+        List<CandidateHospital> candidates = view.candidates();
+        List<CandidateHospital> shortlist = HospitalRecommender.shortlist(specialty, emergency, candidates,
                 settings.candidates());
         if (shortlist.isEmpty()) {
-            return Optional.empty();
+            return new RecommendationResult.NoHospitalAvailable(
+                    HospitalRecommender.noHospitalReason(specialty, candidates));
         }
+        return new RecommendationResult.Recommended(byRoadOrCrowFlight(emergency, shortlist));
+    }
+
+    private Recommendation byRoadOrCrowFlight(GeoPoint emergency, List<CandidateHospital> shortlist) {
         try {
             List<OptionalDouble> distances = travelDistance.distancesMeters(emergency,
                     shortlist.stream().map(CandidateHospital::location).toList());
             Optional<Recommendation> byRoad = HospitalRecommender.byRoad(shortlist, distances);
             if (byRoad.isPresent()) {
-                return byRoad;
+                return byRoad.get();
             }
         } catch (TravelDistanceUnavailableException e) {
             // Repli à vol d'oiseau ci-dessous ; l'adaptateur a déjà signalé l'échec.
         }
-        return HospitalRecommender.byCrowFlight(emergency, shortlist, settings.detourFactor());
+        return HospitalRecommender.byCrowFlight(emergency, shortlist, settings.detourFactor()).orElseThrow();
     }
 
     /**

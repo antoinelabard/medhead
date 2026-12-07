@@ -21,3 +21,28 @@ Fonctionnalité: Recommandation de l'hôpital compétent le plus proche
     Alors l'hôpital "Hôpital de Plumstead" est recommandé
     Et la recommandation suit la distance routière
     Et l'hôpital "Hôpital de Beckton" est plus proche à vol d'oiseau que l'hôpital recommandé
+
+  Scénario: à distance égale, le plus de lits l'emporte, puis l'ordre alphabétique
+    Étant donné les hôpitaux du jeu "tie"
+    Quand une urgence en "rheumatology" est signalée aux coordonnées "51.5400, -0.1400"
+    Alors l'hôpital "Hôpital Babbage" est recommandé
+
+  Scénario: aucun hôpital n'offre la spécialité
+    Étant donné les hôpitaux du jeu "scenario"
+    Quand une urgence en "vascular-surgery" est signalée aux coordonnées "51.4990, -0.1190"
+    Alors la demande est refusée pour le motif "no-hospital-available"
+    Et la raison donnée est "specialty-not-offered"
+
+  Scénario: les hôpitaux qui offrent la spécialité n'ont aucun lit disponible
+    Étant donné les hôpitaux du jeu "no-bed"
+    Quand une urgence en "clinical-genetics" est signalée aux coordonnées "51.5000, -0.1000"
+    Alors la demande est refusée pour le motif "no-hospital-available"
+    Et la raison donnée est "no-bed-available"
+
+  Scénario: une spécialité hors de la liste NHS est refusée
+    Quand une urgence en "made-up-specialty" est signalée aux coordonnées "51.4990, -0.1190"
+    Alors la demande est refusée pour le motif "unknown-specialty"
+
+  Scénario: une urgence hors de la zone couverte est refusée
+    Quand une urgence en "cardiology" est signalée aux coordonnées "48.8566, 2.3522"
+    Alors la demande est refusée pour le motif "location-out-of-area"

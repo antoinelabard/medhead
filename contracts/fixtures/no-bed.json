@@ -1,0 +1,10 @@
+[
+  {
+    "code": "lovelace",
+    "name": "Hôpital Lovelace",
+    "latitude": 51.5010,
+    "longitude": -0.0980,
+    "availableBeds": 0,
+    "specialties": ["clinical-genetics"]
+  }
+]
