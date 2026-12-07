@@ -27,3 +27,7 @@ Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiée
 - source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-les-distances-routieres-departagent-les-candidats-via-osrm-plan.md`
   summary: Préchauffer le client OSRM avant que recommendation-service se déclare prêt, pour que la première recommandation après un démarrage ne retombe pas sur le vol d'oiseau.
   evidence: Après `docker compose up`, le premier appel a dépassé les 80 ms (ResourceAccessException, `degraded: true`) ; les cinq suivants ont répondu par la route en 10 à 50 ms. Relève de la story 7 (délai OSRM et disjoncteur).
+
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-les-distances-routieres-departagent-les-candidats-via-osrm-plan.md`
+  summary: Rendre les builds Docker des services Java insensibles aux refus de Maven Central (429) lors du téléchargement de la distribution Maven par le wrapper.
+  evidence: Exécution 47837188932, job « Image hospital-registry » : `HTTP 429` sur `apache-maven-3.9.16-bin.zip` pendant `dependency:go-offline` ; le cache de montage `/root/.m2` de BuildKit n'est pas conservé entre exécutions GitHub Actions (seules les couches le sont via `type=gha`). Pistes : couche dédiée qui télécharge le wrapper avant les POM, ou réessais.
