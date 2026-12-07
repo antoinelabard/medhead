@@ -9,6 +9,14 @@ spring:
       enabled: true
   kafka:
     bootstrap-servers: ${MEDHEAD_RECOMMENDATION_SERVICE_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      # Demandes de réservation (AD-5) : producteur idempotent, accusé de tous les réplicas. max.block.ms est
+      # aligné sur le délai de publication par ReservationProducerConfiguration.
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        linger.ms: 0
   # Serveur de ressources JWT (AD-10) : émetteur public vérifié sans découverte réseau, clés JWKS lues par l'URL
   # interne de Keycloak et mises en cache, audience medhead-api exigée.
   security:
@@ -52,6 +60,9 @@ medhead:
     specialties-file: ${MEDHEAD_RECOMMENDATION_SERVICE_SPECIALTIES_FILE:classpath:reference/specialties.json}
     # Zone couverte : emprise de l'extrait OSRM ; une urgence hors zone est refusée (location-out-of-area).
     service-area-file: ${MEDHEAD_RECOMMENDATION_SERVICE_SERVICE_AREA_FILE:classpath:area/bbox.json}
+    # Délai d'une demande de réservation, accusé compris (AD-5).
+    reservation:
+      publish-timeout: ${MEDHEAD_RECOMMENDATION_SERVICE_PUBLISH_TIMEOUT:50ms}
     # Distances routières par routing-service (OSRM), AD-8.
     routing:
       url: ${MEDHEAD_RECOMMENDATION_SERVICE_ROUTING_URL:http://localhost:5000}
