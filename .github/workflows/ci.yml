@@ -38,7 +38,8 @@ jobs:
           path: ~/.m2/wrapper
           key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
 
-      # Les tests d'intégration démarrent PostgreSQL et Kafka avec Testcontainers (Docker du runner).
+      # Les tests d'intégration démarrent PostgreSQL, Kafka et OSRM avec Testcontainers (Docker du runner) ;
+      # l'image OSRM vient du package public medhead-osrm-data (workflow « Données OSRM »).
       - name: Build et tests (JUnit Jupiter)
         run: ./mvnw -B verify
 

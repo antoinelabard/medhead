@@ -1,8 +1,10 @@
 package com.medhead.recommendation.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.util.List;
+import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -20,37 +22,70 @@ class HospitalRecommenderTest {
             "Hôpital Beverly Bashir", new GeoPoint(51.4685, -0.0937),
             Set.of("immunology", "diagnostic-neuropathology"), 5);
     private static final List<CandidateHospital> SCENARIO = List.of(FRED_BROOKS, JULIA_CRUSHER, BEVERLY_BASHIR);
+    private static final GeoPoint NEAR_FRED_BROOKS = new GeoPoint(51.499, -0.119);
 
     @Test
-    void cardiologyNearFredBrooksRecommendsFredBrooks() {
-        Recommendation recommendation = HospitalRecommender.recommend("cardiology", new GeoPoint(51.499, -0.119),
-                SCENARIO).orElseThrow();
-
-        assertThat(recommendation.hospital()).isEqualTo(FRED_BROOKS);
-        assertThat(recommendation.degraded()).isTrue();
-        assertThat(recommendation.distanceMeters()).isPositive().isLessThan(500);
-    }
-
-    @Test
-    void hospitalWithoutBedIsNeverRecommendedEvenWhenClosest() {
-        GeoPoint nearJuliaCrusher = new GeoPoint(51.5246, -0.1339);
-
-        assertThat(HospitalRecommender.recommend("cardiology", nearJuliaCrusher, SCENARIO))
-                .hasValueSatisfying(r -> assertThat(r.hospital()).isEqualTo(FRED_BROOKS));
-    }
-
-    @Test
-    void picksTheClosestAmongHospitalsOfferingTheSpecialty() {
+    void shortlistKeepsEligibleHospitalsClosestFirst() {
         GeoPoint nearBeverlyBashir = new GeoPoint(51.4690, -0.0940);
 
-        assertThat(HospitalRecommender.recommend("immunology", nearBeverlyBashir, SCENARIO))
-                .hasValueSatisfying(r -> assertThat(r.hospital()).isEqualTo(BEVERLY_BASHIR));
+        assertThat(HospitalRecommender.shortlist("immunology", nearBeverlyBashir, SCENARIO, 5))
+                .containsExactly(BEVERLY_BASHIR, FRED_BROOKS);
+        assertThat(HospitalRecommender.shortlist("cardiology", NEAR_FRED_BROOKS, SCENARIO, 5))
+                .as("Julia Crusher n'a pas de lit").containsExactly(FRED_BROOKS);
+        assertThat(HospitalRecommender.shortlist("vascular-surgery", NEAR_FRED_BROOKS, SCENARIO, 5)).isEmpty();
     }
 
     @Test
-    void noHospitalOfferingTheSpecialtyGivesNoRecommendation() {
-        assertThat(HospitalRecommender.recommend("vascular-surgery", new GeoPoint(51.5, -0.1), SCENARIO)).isEmpty();
-        assertThat(HospitalRecommender.recommend("cardiology", new GeoPoint(51.5, -0.1), List.of(JULIA_CRUSHER)))
+    void shortlistKeepsAtMostTheKClosest() {
+        assertThat(HospitalRecommender.shortlist("immunology", NEAR_FRED_BROOKS, SCENARIO, 1))
+                .containsExactly(FRED_BROOKS);
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> HospitalRecommender.shortlist("immunology", NEAR_FRED_BROOKS, SCENARIO, 0));
+    }
+
+    @Test
+    void roadDistanceDecidesEvenAgainstCrowFlight() {
+        List<CandidateHospital> shortlist = List.of(FRED_BROOKS, BEVERLY_BASHIR);
+
+        Recommendation recommendation = HospitalRecommender.byRoad(shortlist,
+                List.of(OptionalDouble.of(9_000.4), OptionalDouble.of(6_000.6))).orElseThrow();
+
+        assertThat(recommendation.hospital()).isEqualTo(BEVERLY_BASHIR);
+        assertThat(recommendation.distanceMeters()).isEqualTo(6_001);
+        assertThat(recommendation.degraded()).isFalse();
+    }
+
+    @Test
+    void unreachableDistanceExcludesTheCandidateButZeroIsTheBestDistance() {
+        List<CandidateHospital> shortlist = List.of(FRED_BROOKS, BEVERLY_BASHIR);
+
+        assertThat(HospitalRecommender.byRoad(shortlist, List.of(OptionalDouble.empty(), OptionalDouble.of(7_000))))
+                .hasValueSatisfying(r -> assertThat(r.hospital()).isEqualTo(BEVERLY_BASHIR));
+        // Urgence à la porte de l'hôpital : 0 m est la meilleure distance possible, pas une absence de route.
+        assertThat(HospitalRecommender.byRoad(shortlist, List.of(OptionalDouble.of(0), OptionalDouble.of(7_000))))
+                .hasValueSatisfying(r -> {
+                    assertThat(r.hospital()).isEqualTo(FRED_BROOKS);
+                    assertThat(r.distanceMeters()).isZero();
+                    assertThat(r.degraded()).isFalse();
+                });
+        assertThat(HospitalRecommender.byRoad(shortlist, List.of(OptionalDouble.empty(), OptionalDouble.empty())))
                 .isEmpty();
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> HospitalRecommender.byRoad(shortlist, List.of(OptionalDouble.of(1))));
+    }
+
+    @Test
+    void crowFlightFallbackAppliesTheDetourFactorAndIsDegraded() {
+        double crow = NEAR_FRED_BROOKS.distanceMetersTo(FRED_BROOKS.location());
+
+        Recommendation recommendation = HospitalRecommender.byCrowFlight(NEAR_FRED_BROOKS,
+                List.of(BEVERLY_BASHIR, FRED_BROOKS), 1.3).orElseThrow();
+
+        assertThat(recommendation.hospital()).isEqualTo(FRED_BROOKS);
+        assertThat(recommendation.distanceMeters()).isEqualTo(Math.round(crow * 1.3));
+        assertThat(recommendation.degraded()).isTrue();
+        assertThat(HospitalRecommender.byCrowFlight(NEAR_FRED_BROOKS, List.of(), 1.3)).isEmpty();
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> HospitalRecommender.byCrowFlight(NEAR_FRED_BROOKS, List.of(FRED_BROOKS), 0.9));
     }
 }

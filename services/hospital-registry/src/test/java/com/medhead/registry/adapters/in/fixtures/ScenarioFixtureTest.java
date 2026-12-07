@@ -52,10 +52,23 @@ class ScenarioFixtureTest {
     }
 
     @Test
-    void locatesEveryHospitalInGreaterLondon() {
-        assertThat(scenario()).allSatisfy(h -> {
-            assertThat(h.latitude()).isBetween(51.28, 51.70);
-            assertThat(h.longitude()).isBetween(-0.52, 0.34);
-        });
+    void everyFixtureIsValidAndInsideTheRoutingExtract() throws java.io.IOException {
+        JsonNode bbox = jsonMapper.readTree(Contracts.DIR.resolve("fixtures/bbox.json").toFile());
+        List<java.nio.file.Path> fixtures;
+        try (var files = java.nio.file.Files.list(Contracts.DIR.resolve("fixtures"))) {
+            fixtures = files.filter(f -> f.toString().endsWith(".json") && !f.getFileName().toString().equals("bbox.json"))
+                    .toList();
+        }
+
+        assertThat(fixtures).isNotEmpty();
+        for (java.nio.file.Path fixture : fixtures) {
+            List<FixtureLoader.FixtureHospital> entries = jsonMapper.readValue(fixture.toFile(), new TypeReference<>() {
+            });
+            assertThat(entries).as(fixture.getFileName().toString()).isNotEmpty().allSatisfy(e -> {
+                e.toHospital();
+                assertThat(e.latitude()).isBetween(bbox.get("minLatitude").asDouble(), bbox.get("maxLatitude").asDouble());
+                assertThat(e.longitude()).isBetween(bbox.get("minLongitude").asDouble(), bbox.get("maxLongitude").asDouble());
+            });
+        }
     }
 }

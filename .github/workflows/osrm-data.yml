@@ -1,0 +1,82 @@
+# Image de données OSRM (AD-8) : construit infra/osrm/Dockerfile (extrait OpenStreetMap du Grand Londres prétraité)
+# et la publie dans GHCR sous ghcr.io/<owner>/medhead-osrm-data:<OSRM_DATA_TAG>, jamais latest.
+# Déclenchée à la main, et par tout push qui modifie infra/osrm/ sur n'importe quelle branche : un workflow seulement
+# manuel ne pourrait être lancé que depuis main (décision 2026-12-07).
+# Le package est public (données OpenStreetMap publiques) : Compose et Testcontainers le récupèrent sans connexion.
+name: Données OSRM
+
+on:
+  workflow_dispatch:
+    inputs:
+      overwrite:
+        description: "Republier l'étiquette même si elle existe déjà dans GHCR"
+        type: boolean
+        default: false
+  push:
+    branches: ['**']
+    paths:
+      - 'infra/osrm/**'
+      - '.github/workflows/osrm-data.yml'
+
+concurrency:
+  group: osrm-data-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Image medhead-osrm-data
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # L'étiquette vient du Dockerfile, seule source de la date de l'extrait.
+      - name: Étiquette
+        id: tag
+        run: |
+          tag="$(sed -n 's/^ARG OSRM_DATA_TAG=//p' infra/osrm/Dockerfile)"
+          [[ -n "${tag}" ]] || { echo "OSRM_DATA_TAG introuvable dans infra/osrm/Dockerfile" >&2; exit 1; }
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/medhead-osrm-data:${tag}" >> "$GITHUB_OUTPUT"
+          echo "Image : ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/medhead-osrm-data:${tag}"
+
+      - name: Connexion à GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Une étiquette datée ne bouge jamais : si elle existe déjà, l'image est seulement construite (vérification),
+      # sauf republication demandée à la main. Changer d'extrait impose une nouvelle étiquette.
+      - name: Étiquette déjà publiée ?
+        id: exists
+        env:
+          IMAGE: ${{ steps.tag.outputs.image }}
+          OVERWRITE: ${{ github.event_name == 'workflow_dispatch' && inputs.overwrite }}
+        run: |
+          if docker manifest inspect "${IMAGE}" > /dev/null 2>&1 && [[ "${OVERWRITE}" != "true" ]]; then
+            echo "push=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::${IMAGE} existe déjà : construite sans être republiée."
+          else
+            echo "push=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build et publication
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: infra/osrm
+          push: ${{ steps.exists.outputs.push == 'true' }}
+          tags: ${{ steps.tag.outputs.image }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=osrm-data
+          cache-to: type=gha,mode=max,scope=osrm-data

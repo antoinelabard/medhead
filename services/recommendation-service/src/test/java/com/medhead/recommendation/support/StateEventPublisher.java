@@ -50,17 +50,24 @@ public final class StateEventPublisher implements AutoCloseable {
         return VERSIONS.incrementAndGet();
     }
 
-    /** Publie profil et capacité de chaque hôpital du jeu {@code contracts/fixtures/<name>.json}. */
-    public void publishFixture(String name) {
+    /**
+     * Publie profil et capacité de chaque hôpital du jeu {@code contracts/fixtures/<name>.json}.
+     *
+     * @return identifiants des hôpitaux publiés
+     */
+    public List<UUID> publishFixture(String name) {
         List<Map<String, Object>> hospitals = jsonMapper.readValue(
                 Contracts.DIR.resolve("fixtures").resolve(name + ".json").toFile(), new TypeReference<>() {
                 });
+        List<UUID> ids = new java.util.ArrayList<>();
         for (Map<String, Object> h : hospitals) {
             UUID id = hospitalId((String) h.get("code"));
+            ids.add(id);
             profile(id, nextVersion(), (String) h.get("name"), ((Number) h.get("latitude")).doubleValue(),
                     ((Number) h.get("longitude")).doubleValue(), (List<?>) h.get("specialties"));
             capacity(id, nextVersion(), ((Number) h.get("availableBeds")).intValue());
         }
+        return ids;
     }
 
     public void profile(UUID id, long version, String name, double latitude, double longitude, List<?> specialties) {

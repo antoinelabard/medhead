@@ -36,8 +36,9 @@ import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
 /**
- * Réponses réelles de {@code POST /api/v1/recommendations} vérifiées contre le contrat OpenAPI (AD-12). Les
- * hôpitaux de ce test sont placés loin de Londres pour ne pas dépendre des autres tests qui partagent la copie.
+ * Réponses réelles de {@code POST /api/v1/recommendations} vérifiées contre le contrat OpenAPI (AD-12), avec un OSRM
+ * réel. Les hôpitaux de ce test ont une spécialité qu'aucun autre test n'utilise, pour ne pas dépendre des autres
+ * tests qui partagent la copie.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -60,10 +61,10 @@ class RecommendationsApiContractTest extends IntegrationTest {
     void seedTheLocalView() {
         long version = StateEventPublisher.nextVersion();
         updateLocalView.profileChanged(new HospitalProfile(NEAR, version, "Hôpital du test proche",
-                new GeoPoint(10.0, 10.0), Set.of("geriatric-medicine")));
+                new GeoPoint(51.5560, -0.2795), Set.of("geriatric-medicine")));
         updateLocalView.capacityChanged(new HospitalCapacity(NEAR, version, 4));
         updateLocalView.profileChanged(new HospitalProfile(FAR, version, "Hôpital du test lointain",
-                new GeoPoint(10.5, 10.5), Set.of("geriatric-medicine")));
+                new GeoPoint(51.6000, -0.3500), Set.of("geriatric-medicine")));
         updateLocalView.capacityChanged(new HospitalCapacity(FAR, version, 9));
     }
 
@@ -75,7 +76,7 @@ class RecommendationsApiContractTest extends IntegrationTest {
     @Test
     void recommendsTheClosestHospitalInTheContractShape() throws Exception {
         String body = mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
-                        .content(request("geriatric-medicine", 10.01, 10.01)))
+                        .content(request("geriatric-medicine", 51.5580, -0.2770)))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andReturn().getResponse().getContentAsString();
@@ -85,8 +86,8 @@ class RecommendationsApiContractTest extends IntegrationTest {
                 .validate(response)).isEmpty();
         assertThat(response.at("/hospital/hospitalId").asString()).isEqualTo(NEAR.toString());
         assertThat(response.at("/hospital/availableBeds").asInt()).isEqualTo(4);
-        assertThat(response.get("degraded").asBoolean()).isTrue();
-        assertThat(response.get("distanceMeters").asLong()).isBetween(1_000L, 2_000L);
+        assertThat(response.get("degraded").asBoolean()).isFalse();
+        assertThat(response.get("distanceMeters").asLong()).isBetween(1L, 3_000L);
     }
 
     @Test
