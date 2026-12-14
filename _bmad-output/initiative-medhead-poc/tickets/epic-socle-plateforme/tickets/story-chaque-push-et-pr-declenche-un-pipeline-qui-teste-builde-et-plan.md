@@ -3,7 +3,7 @@ title: 'Chaque push et PR déclenche un pipeline qui teste, builde et publie ses
 type: chore
 ticket: '2'
 created: '2026-11-30'
-status: built
+status: done
 baseline_revision: 'ec89f825e94ee1770ede168e39c5675de618f5bd'
 route: full
 route_source: auto

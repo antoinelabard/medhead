@@ -3,7 +3,7 @@ title: 'Kafka démarre avec ses cinq topics déclarés'
 type: feature
 ticket: '4'
 created: '2026-11-30'
-status: built
+status: done
 baseline_revision: '63c05f9eb1a3e486ae009f5041eed4b1d6c2ca54'
 route: full
 route_source: auto

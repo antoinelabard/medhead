@@ -9,6 +9,7 @@ companions:
   - _bmad-output/initiative-medhead-plateforme/architecture-medhead-plateforme/architecture-medhead-plateforme.md
 after: []
 risk: medium
+status: done
 ---
 
 # Socle de la PoC livré en conteneurs par un pipeline GitHub
@@ -64,3 +65,4 @@ Les développeurs de la PoC disposent dès le premier jour d'un dépôt qui se b
 - Decision: 2026-11-24 — hors epic : Prometheus et Grafana, PostgreSQL et Keycloak, test de charge.
 - Decision: 2026-11-24 — 8 stories approuvées ; tracer bullet = story 1 (liste des spécialités via edge en HTTPS), puis story 2 (pipeline), la moins certaine.
 - Decision: 2026-11-24 — séquencement : 3 attend 2 (ajout au pipeline), 4 attend 3 (Compose) ; 4 et 5 parallèles après 3 ; 6 dès 2 ; refactor sweep en clôture.
+- Decision: 2026-12-14 — epic close à la demande de l'utilisateur : rétrospective acceptée avec points ouverts (epic-socle-plateforme-retrospective.md, PR #30) ; stories 1.1 à 1.8 à done. Restent suivis hors de cet epic : les actions 1 à 8 de la rétrospective (readme, garde d'étiquette de release sur main, test de fumée Compose, alerte de publication, contrainte Playwright à reporter sur epic-page-recherche, travail différé).

@@ -3,7 +3,7 @@ title: 'Le readme explique build, exécution, tests, pipeline et Gitflow'
 type: chore
 ticket: '7'
 created: '2026-11-30'
-status: built
+status: done
 baseline_revision: '1cb50ed1d7f878724a73a5e80ba668e2838a7823'
 route: full
 route_source: auto

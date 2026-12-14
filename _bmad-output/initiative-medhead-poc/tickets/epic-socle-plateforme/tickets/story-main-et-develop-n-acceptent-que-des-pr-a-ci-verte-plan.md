@@ -3,7 +3,7 @@ title: 'main et develop n''acceptent que des PR à CI verte'
 type: chore
 ticket: '6'
 created: '2026-11-30'
-status: built
+status: done
 baseline_revision: 'b3f5fad730ba0fd72209430b106f1e8c63652c65'
 route: oneshot
 route_source: auto

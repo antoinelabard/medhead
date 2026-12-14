@@ -3,7 +3,7 @@ title: 'Les images sont publiées dans GHCR depuis develop et main'
 type: chore
 ticket: '5'
 created: '2026-11-30'
-status: built
+status: done
 baseline_revision: '958f635cc50b7e6cc3a1e401728ad0953a1c1715'
 route: oneshot
 route_source: auto
