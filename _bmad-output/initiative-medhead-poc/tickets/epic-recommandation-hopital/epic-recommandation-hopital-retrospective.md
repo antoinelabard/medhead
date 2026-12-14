@@ -1,7 +1,7 @@
 ---
 epic: epic-recommandation-hopital
 date: 2026-12-14
-verdict: rejected
+verdict: accepted-with-open-items
 criteria: declared
 headless: false
 ---
@@ -119,7 +119,7 @@ Propositions, rien n'est appliqué par la rétrospective. Les corrections passen
 
 **À faire rapidement (non bloquant) :**
 
-2. **F8 — Keycloak : n'exposer par `edge` que `/auth/realms/medhead/` et `/auth/resources/`**, 404 sur `/auth/admin` et le realm `master` ; `bruteForceProtected: true` dans le realm. Responsable : build (story). — *Story 2.11, ouverte, bloquante pour le verdict (décision du 2026-12-14).*
+2. **F8 — Keycloak : n'exposer par `edge` que `/auth/realms/medhead/` et `/auth/resources/`**, 404 sur `/auth/admin` et le realm `master` ; `bruteForceProtected: true` dans le realm. Responsable : build (story). — *Fait (story 2.11, PR #25).*
 3. **F7 — Readme, dépannage du mot de passe PostgreSQL : supprimer aussi `medhead_kafka-data`.** — *Fait (story 2.10, PR #24).* Correction d'une ligne. Responsable : build (avec la story 1 ou 2).
 4. **F3 — Réconciliation de spécification (décision du 2026-12-14) :** reformuler R2 (fichier d'epic) et AD-5 (architecture) pour dire que `not-requested` signifie « non confirmée dans le délai, peut encore aboutir » ; étendre `ResilienceTest` (ordre 3) pour vérifier qu'après reprise la demande arrive bien sur le topic. Responsables : Sofia (R2), Winston (`bmad-agent-architect`, AD-5), build (test).
 5. **F6 — Réconciliation de R7 :** l'URL interne d'OSRM porte les coordonnées (réseau `backend`) ; préciser que « jamais dans une URL » vise l'API publique, comme le plan 2.2. Responsable : Sofia.
@@ -147,22 +147,23 @@ Décision de l'utilisateur (2026-12-14) : **aucun ADR**, les décisions restent 
 
 ## Acceptance verdict
 
-**rejected** — décision de l'utilisateur (2026-12-14) : « rejeté jusqu'à correction ». Critères déclarés (Requirements R1–R10, `Done when` du fichier d'epic).
+**accepted-with-open-items** — repris le 2026-12-14 après les stories 2.10 et 2.11, selon la décision de l'utilisateur (« attendre la story 2.11 »). Critères déclarés (Requirements R1–R10, `Done when` du fichier d'epic).
 
-- Tous les tickets sont terminés (`pending_tickets` vide) ; le rejet ne vient pas d'un travail inachevé.
-- `Done when`, démontré en CI (`./mvnw -B verify`, PR #22 verte) et sur la PoC : scénarios BDD (Fred Brooks, sans lit, route contre vol d'oiseau, égalité, aucun hôpital, hors liste NHS, hors zone) ; 401 sans jeton, 200 avec ; événement de réservation à chaque recommandation, aucun sur refus ; capacité confirmée revenue dans la copie locale (prouvée en deux moitiés en CI, d'un bout à l'autre sur la PoC) ; réponse dans le délai avec OSRM ou Kafka figé ; contrat OpenAPI publié, images démarrées par Compose.
-- Exigence non tenue : **R7** (« jamais dans … un journal ») — coordonnées des urgences dans les journaux de `routing-service` (F5, vu sur la PoC).
-- Pour reprendre le verdict : action 1 faite et vérifiée sur la PoC ; le verdict attendu est alors **accepted-with-open-items** (actions 2 à 7 suivies).
+- Tous les tickets sont terminés : `pending_tickets` vide (2.1 à 2.11 à `built`, état `review`).
+- `Done when`, démontré en CI (`./mvnw -B verify`, PR #22, #24 et #25 vertes) et sur la PoC : scénarios BDD (Fred Brooks, sans lit, route contre vol d'oiseau, égalité, aucun hôpital, hors liste NHS, hors zone) ; 401 sans jeton, 200 avec ; événement de réservation à chaque recommandation, aucun sur refus ; capacité confirmée revenue dans la copie locale ; réponse dans le délai avec OSRM ou Kafka figé ; contrat OpenAPI publié, images démarrées par Compose.
+- **R7 tenue** : story 2.10 (PR #24) ; PoC sur `develop` (`97884a3`) : aucune ligne `/table/v1/` ni coordonnée dans les journaux de `routing-service`, test `OsrmContainerTest.osrmDoesNotLogRequestCoordinates` en CI.
+- **F8 corrigé** : story 2.11 (PR #25) ; PoC : console d'administration et realm `master` en 404 via `edge`, realm `medhead` en 200 ; verrouillage après 5 échecs prouvé par `KeycloakBruteForceTest`.
+- Points ouverts suivis : actions 4 à 7 (F3 reformulation de R2 et AD-5, F6 reformulation de R7, reports vers la tenue en charge et le prochain sweep), leçons 8 à 11, et les entrées de `deferred-work.md` ajoutées par les stories 2.10 (Geofabrik, refus de dépendances Maven Central, qui ont imposé des relances sur les PR #23, #24 et #25).
+- Observation de la reprise : après 49 minutes sans trafic, la première recommandation a répondu `not-requested`, les suivantes `requested` (connexion Kafka inactive refermée puis rouverte au premier envoi). Variante du report « premier envoi Kafka à froid » (epic tenue en charge), pas un critère de l'epic.
 
-### Reprise du 2026-12-14 (après la PR #24)
+### Historique du verdict
 
-- Action 1 faite : story 2.10 mergée (`e9f9106`) ; image `medhead-osrm-data:2026-12-14.1` (`sha256:050e50fd…`) tirée de GHCR ; PoC sur `develop` : recommandations `degraded: false`, journaux de `routing-service` vides (aucune ligne `/table/v1/` ni coordonnée). `OsrmContainerTest.osrmDoesNotLogRequestCoordinates` vert en CI. **R7 tenue.** Action 3 (readme, volume Kafka) faite dans la même story.
-- `pending_tickets` : `2.11` (ajoutée par cette rétrospective, `planned`). Verdict machine : **rejected** (ticket inachevé).
-- Décision de l'utilisateur (2026-12-14) : **attendre la story 2.11** ; le verdict reste **rejected** et sera repris à **accepted-with-open-items** une fois la 2.11 mergée.
-- Nouveaux reports issus de la story 2.10 (`deferred-work.md`) : Geofabrik refuse les runners GitHub (image OSRM construite et poussée en local) ; refus de dépendances Maven Central dans les builds Docker Java.
+- 2026-12-14, première passe : **rejected** (décision de l'utilisateur, « rejeté jusqu'à correction ») — R7 non tenue, coordonnées des urgences dans les journaux d'OSRM (F5).
+- 2026-12-14, après la PR #24 : **rejected** — R7 tenue, mais story 2.11 ouverte (`pending_tickets`) ; décision de l'utilisateur : attendre la 2.11.
+- 2026-12-14, après la PR #25 : **accepted-with-open-items**.
 
 ## Open questions
 
 - F4 : qui lit `bed-reservation-confirmed` et `bed-reservation-rejected` ? L'appelant ne sait pas qu'une recommandation `requested` a été rejetée. À trancher au découpage de l'epic page de recherche ou tenue en charge.
 - F10 : avant toute donnée réelle, le réimport au démarrage doit-il cesser de réécrire la capacité ? Accepté pour la PoC seulement.
-- Les neuf stories restent à `built` / `review` : leur passage à `done` et la clôture de l'epic reviennent à Sofia, une fois l'action 1 faite.
+- Les onze stories restent à `built` / `review` : leur passage à `done` et la clôture de l'epic reviennent à Sofia.
