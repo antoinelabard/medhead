@@ -100,3 +100,34 @@ covers = []
 after = [1, 9, 2, 3, 4, 5, 6, 7]
 hitl = false
 risk = "low"
+
+[[entry]]
+id = 10
+type = "story"
+title = "Aucune coordonnée d'urgence n'apparaît dans les journaux du routage"
+description = "L'image de données OSRM démarre osrm-routed en niveau de journal WARNING et est publiée sous l'étiquette 2026-12-14.1 par le workflow « Données OSRM », lancé à la main par l'utilisateur (hitl) ; l'étiquette 2026-01-01 n'est pas réécrite. La nouvelle étiquette est reportée dans Compose, les tests et le readme. Le readme, au dépannage du mot de passe PostgreSQL, fait supprimer aussi le volume Kafka (sinon les versions repartent à 1 et la copie locale ignore les mises à jour). Source : rétrospective, constats F5 et F7."
+verify = "Sur la PoC, après plusieurs recommandations, aucune ligne des journaux de routing-service ne contient /table/v1/ ni de coordonnées, et la route est toujours utilisée (degraded: false) ; un test vérifie l'absence de ces lignes dans les journaux du conteneur OSRM de test ; CI verte."
+covers = ["R7", "R9"]
+after = [8]
+hitl = true
+risk = "medium"
+notes = [
+  "Decision: 2026-12-14 — niveau de journal fixé dans l'image (pas seulement dans Compose et Testcontainers), étiquette 2026-12-14.1 choisie par l'utilisateur.",
+  "L'étiquette ne porte plus la date de l'extrait : la description de l'image doit continuer de nommer l'extrait du 2026-01-01.",
+  "hitl : l'utilisateur lance le workflow « Données OSRM » pour publier 2026-12-14.1 avant que la CI puisse tirer l'image.",
+  "Source : _bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/epic-recommandation-hopital-retrospective.md, actions 1 et 3.",
+]
+
+[[entry]]
+id = 11
+type = "story"
+title = "Seul le realm medhead de Keycloak est joignable par edge"
+description = "edge ne transmet plus que /auth/realms/medhead/ et /auth/resources/ ; la console d'administration et le realm master répondent 404. Le realm medhead active la protection contre les essais de mots de passe répétés. Source : rétrospective, constat F8."
+verify = "Via https://localhost, /auth/admin/… et /auth/realms/master/… répondent 404 ; un jeton s'obtient toujours sous /auth/realms/medhead/ et la recommandation répond 200 ; après plusieurs mauvais mots de passe, le compte est temporairement verrouillé ; CI verte."
+covers = ["R7", "R9"]
+after = [8]
+hitl = false
+risk = "medium"
+notes = [
+  "Source : _bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/epic-recommandation-hopital-retrospective.md, action 2.",
+]
