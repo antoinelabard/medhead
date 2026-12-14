@@ -17,9 +17,11 @@ WORKDIR /workspace
 # exécutions de CI) : une modification de POM ne la retélécharge pas. Réessais espacés contre les refus 429 de
 # Maven Central.
 ENV MAVEN_USER_HOME=/opt/maven-user-home
-COPY .mvn/ .mvn/
+COPY .mvn/wrapper/ .mvn/wrapper/
 COPY mvnw ./
 RUN for attempt in 1 2 3 4 5; do ./mvnw -q -v > /dev/null && exit 0; [ "$attempt" -lt 5 ] && sleep $((attempt * 15)); done; exit 1
+# Paramètres Maven (repli sur le miroir Google) après la couche du wrapper : les retoucher ne la rebâtit pas.
+COPY .mvn/ .mvn/
 COPY pom.xml ./
 COPY contracts/ contracts/
 COPY --from=poms /poms/services/ services/

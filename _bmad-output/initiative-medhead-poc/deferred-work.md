@@ -16,6 +16,10 @@
   summary: Les builds Docker des services Java échouent encore quand Maven Central refuse une dépendance (pas seulement la distribution Maven) ; configurer un miroir de repli pour les dépendances.
   evidence: PR #24, exécution 49323934041 (pull_request), images hospital-registry et recommendation-service : `Non-resolvable parent POM … spring-boot-starter-parent:pom:4.1.3 (absent): Could not transfer artifact … from/to central` ; une relance a suffi. Les réessais de la story 2.8 couvrent le wrapper et `dependency:go-offline`, pas ce refus.
 
+- source_plan: `_bmad-output/backlog/story-les-builds-maven-resistent-aux-refus-de-maven-central-plan.md`
+  summary: Dans les builds Docker des services Java, la distribution Maven reste téléchargée depuis Maven Central seul (5 essais espacés) ; le repli sur le miroir Google n'existe que dans le job Tests Java.
+  evidence: revue de la story backlog 1 ; `services/*/Dockerfile`, couche `./mvnw -q -v`. Piste : même repli que l'étape « Téléchargement de Maven » de `ci.yml` (`MVNW_REPOURL` vers le miroir après échec, puis renommage du dossier au nom haché de Maven Central).
+
 ## Traités
 
 Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiées).
@@ -78,3 +82,6 @@ Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiée
 - source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-l-api-repond-dans-le-delai-quand-osrm-ou-kafka-est-coupe-plan.md`
   summary: Le premier envoi Kafka après un démarrage de recommendation-service répond encore parfois `not-requested` (envoi à froid au-delà de 50 ms) ; à traiter avec la mesure de charge (epic tenue en charge), sans message factice sur le topic des demandes.
   evidence: PoC du 2026-12-14, quatre redémarrages : première recommandation `not-requested` une fois (0,61 s de réponse), `requested` les trois autres ; le préchauffage des métadonnées (`partitionsFor`) ne couvre pas la première connexion au broker leader ni le premier envoi. La story 2.7 interdit un message factice de préchauffage (plan, Never).
+- entry: « Les builds Docker des services Java échouent encore quand Maven Central refuse une dépendance … » (source : story 2.10)
+  resolution: traité par la story backlog 1 — `.mvn/settings.xml`, chargé par `.mvn/maven.config` pour tout `./mvnw` (tests Java, builds Docker, postes) : chaque dépendance et chaque plugin sont demandés à Maven Central, puis au miroir officiel de Google ; aucun réessai sur Maven Central, sommes de contrôle strictes. Vérifié avec un faux Maven Central qui renvoie 429 à tout. Reste sans repli dans les builds Docker : le téléchargement de la distribution Maven par le wrapper (entrée ouverte ci-dessus).
+  resolved_by: `_bmad-output/backlog/story-les-builds-maven-resistent-aux-refus-de-maven-central-plan.md`
