@@ -38,7 +38,7 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # L'étiquette vient du Dockerfile, seule source de la date de l'extrait.
+      # L'étiquette vient du Dockerfile (OSRM_DATA_TAG), révisée à chaque changement de l'image.
       - name: Étiquette
         id: tag
         run: |
@@ -54,8 +54,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Une étiquette datée ne bouge jamais : si elle existe déjà, l'image est seulement construite (vérification),
-      # sauf republication demandée à la main. Changer d'extrait impose une nouvelle étiquette.
+      # Une étiquette publiée ne bouge jamais : si elle existe déjà, l'image est seulement construite (vérification),
+      # sauf republication demandée à la main. Toute modification de l'image (extrait, options) impose une nouvelle
+      # étiquette.
       - name: Étiquette déjà publiée ?
         id: exists
         env:

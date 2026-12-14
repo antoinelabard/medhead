@@ -173,7 +173,7 @@ services:
   # Distances routières (AD-8) : OSRM et l'extrait du Grand Londres, image publiée par .github/workflows/osrm-data.yml.
   # Ne connaît pas les hôpitaux ; joignable seulement sur backend.
   routing-service:
-    image: ghcr.io/antoinelabard/medhead-osrm-data:2026-01-01
+    image: ghcr.io/antoinelabard/medhead-osrm-data:2026-12-14.1
     profiles: [app]
     networks: [backend]
     healthcheck:
