@@ -40,33 +40,11 @@ jobs:
           key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
 
       # Cache absent (par exemple sur l'exécution de push d'une branche neuve, qui ne voit pas le cache de develop) :
-      # Maven Central refuse parfois une adresse de runner pendant plusieurs minutes (429, PR #23). Essais sur Maven
-      # Central, puis sur le miroir officiel de Google ; le wrapper vérifie la somme sha256 épinglée dans
-      # .mvn/wrapper/maven-wrapper.properties quelle que soit la source. Le wrapper range Maven dans un dossier nommé
-      # d'après un hachage de l'URL (fonction hash_string de mvnw) : une copie prise sur le miroir est renommée sous le
-      # nom attendu pour Maven Central, pour que le build et le cache la retrouvent sans téléchargement.
+      # Maven Central refuse parfois une adresse de runner pendant plusieurs minutes (429, PR #23). Le script essaie
+      # Maven Central puis le miroir officiel de Google (voir son en-tête).
       - name: Téléchargement de Maven
         if: steps.maven-wrapper-cache.outputs.cache-hit != 'true'
-        run: |
-          mirror=https://maven-central.storage-download.googleapis.com/maven2
-          for repository in "" "${mirror}"; do
-            for attempt in 1 2 3; do
-              if MVNW_REPOURL="${repository}" ./mvnw -q -v > /dev/null; then
-                if [ -n "${repository}" ]; then
-                  eval "$(sed -n '/^hash_string()/,/^}/p' mvnw)"
-                  url="$(sed -n 's/^distributionUrl=//p' .mvn/wrapper/maven-wrapper.properties | tr -d '\r')"
-                  name="${url##*/}"; name="${name%.*}"; name="${name%-bin}"
-                  dists=~/.m2/wrapper/dists/"${name}"
-                  mv "${dists}/$(hash_string "${mirror}/org/apache/maven/${url#*/org/apache/maven/}")" \
-                    "${dists}/$(hash_string "${url}")"
-                  ./mvnw -q -v > /dev/null
-                fi
-                exit 0
-              fi
-              [ "${attempt}" -lt 3 ] && sleep 10
-            done
-          done
-          exit 1
+        run: .mvn/wrapper/download-maven.sh
 
       # Les tests d'intégration démarrent PostgreSQL, Kafka et OSRM avec Testcontainers (Docker du runner) ;
       # l'image OSRM vient du package public medhead-osrm-data (workflow « Données OSRM »).
