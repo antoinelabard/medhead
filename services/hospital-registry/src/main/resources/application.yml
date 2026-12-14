@@ -20,6 +20,12 @@ spring:
         max.block.ms: 5000
         request.timeout.ms: 5000
         delivery.timeout.ms: 10000
+    consumer:
+      # Groupe fixé par le listener (AD-5) ; un nouveau groupe lit les demandes depuis le début du topic.
+      auto-offset-reset: earliest
+    listener:
+      # Offset validé après chaque demande, une fois sa transaction validée.
+      ack-mode: record
 
 server:
   port: ${MEDHEAD_HOSPITAL_REGISTRY_PORT:8080}
@@ -52,6 +58,10 @@ medhead:
   hospital-registry:
     # Jeux factices chargés au démarrage (AD-18), liste séparée par des virgules ; vide : aucun.
     fixtures: ${MEDHEAD_HOSPITAL_REGISTRY_FIXTURES:}
+    reservations:
+      group-id: hospital-registry
+      # Remet la capacité initiale après chaque confirmation (profils test et load, AD-18).
+      bed-replenish: ${MEDHEAD_HOSPITAL_REGISTRY_BED_REPLENISH:false}
     outbox:
       poll-interval: ${MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_POLL_INTERVAL:200ms}
     # Chemins d'écriture et de lecture séparés (AD-13) ; la lecture vaut l'écriture par défaut.

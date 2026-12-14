@@ -203,7 +203,8 @@ services:
     restart: unless-stopped
 
   # Seul écrivain des données hospitalières (AD-1) ; aucune route edge tant qu'il n'expose pas d'API.
-  # Importe au démarrage les jeux factices de MEDHEAD_HOSPITAL_REGISTRY_FIXTURES et publie leur état sur Kafka.
+  # Importe au démarrage les jeux factices de MEDHEAD_HOSPITAL_REGISTRY_FIXTURES et publie leur état sur Kafka ;
+  # confirme ou rejette les demandes de réservation de lit et publie la nouvelle capacité (AD-5).
   hospital-registry:
     image: medhead/hospital-registry:${MEDHEAD_IMAGE_TAG:-local}
     build:
@@ -223,6 +224,7 @@ services:
       MEDHEAD_HOSPITAL_REGISTRY_DB_PASSWORD: ${MEDHEAD_POSTGRES_PASSWORD:?MEDHEAD_POSTGRES_PASSWORD doit être défini dans .env (copier .env.example)}
       MEDHEAD_HOSPITAL_REGISTRY_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       MEDHEAD_HOSPITAL_REGISTRY_FIXTURES: ${MEDHEAD_HOSPITAL_REGISTRY_FIXTURES:-file:/app/fixtures/scenario.json,file:/app/fixtures/road-vs-crow.json,file:/app/fixtures/tie.json,file:/app/fixtures/no-bed.json}
+      MEDHEAD_HOSPITAL_REGISTRY_BED_REPLENISH: ${MEDHEAD_HOSPITAL_REGISTRY_BED_REPLENISH:-false}
     healthcheck: *java-readiness
     restart: unless-stopped
 
