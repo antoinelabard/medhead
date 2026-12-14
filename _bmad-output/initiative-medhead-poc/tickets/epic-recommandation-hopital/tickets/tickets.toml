@@ -114,8 +114,9 @@ risk = "medium"
 notes = [
   "Decision: 2026-12-14 — niveau de journal fixé dans l'image (pas seulement dans Compose et Testcontainers), étiquette 2026-12-14.1 choisie par l'utilisateur.",
   "L'étiquette ne porte plus la date de l'extrait : la description de l'image doit continuer de nommer l'extrait du 2026-01-01.",
-  "hitl : l'utilisateur lance le workflow « Données OSRM » pour publier 2026-12-14.1 avant que la CI puisse tirer l'image.",
+  "hitl : 2026-12-14.1 est publiée par le workflow « Données OSRM », déclenché par le push qui modifie infra/osrm/ ; l'utilisateur le lance à la main seulement si cette publication n'a pas lieu. La CI ne peut tirer l'image qu'une fois publiée (relance de Tests Java possible au premier push).",
   "Source : _bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/epic-recommandation-hopital-retrospective.md, actions 1 et 3.",
+  "Decision: 2026-12-14 — périmètre étendu par l'utilisateur : le job Tests Java résiste aux refus 429 de Maven Central lors du téléchargement de Maven par le wrapper (réessais, puis miroir Google de Maven Central), constaté sur la PR #23 (exécution 49311981233).",
 ]
 
 [[entry]]

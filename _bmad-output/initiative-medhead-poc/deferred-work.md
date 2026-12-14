@@ -9,6 +9,13 @@
   summary: Le job Tests Angular échoue en 429 quand le cache du générateur OpenAPI est absent.
   evidence: PR #21, exécution 49297247374 (push sur une branche neuve) : « Cache not found » puis `Request failed with status code 429` sur le jar 7.27.0, deux fois ; une exécution de push ne voit que les caches de sa branche et de `main`, pas ceux de `develop`. L'exécution de PR, qui voit le cache de `develop`, passe.
 
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-aucune-coordonnee-d-urgence-n-apparait-dans-les-journaux-du-r-plan.md`
+  summary: Le workflow « Données OSRM » ne peut plus construire l'image en CI : Geofabrik refuse les connexions des runners GitHub ; toute nouvelle étiquette est construite et poussée en local.
+  evidence: PR #24, exécution 49323889943, deux essais : `dial tcp 95.217.45.61:443: connect: connection refused` sur `greater-london-260101.osm.pbf`, alors que le même fichier répond depuis le poste de l'utilisateur (HTTP 206 en 0,3 s). Image `2026-12-14.1` construite et poussée en local le 2026-12-14. Pistes : héberger l'extrait vérifié (release GitHub, GHCR) ou partir de l'image précédente.
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-aucune-coordonnee-d-urgence-n-apparait-dans-les-journaux-du-r-plan.md`
+  summary: Les builds Docker des services Java échouent encore quand Maven Central refuse une dépendance (pas seulement la distribution Maven) ; configurer un miroir de repli pour les dépendances.
+  evidence: PR #24, exécution 49323934041 (pull_request), images hospital-registry et recommendation-service : `Non-resolvable parent POM … spring-boot-starter-parent:pom:4.1.3 (absent): Could not transfer artifact … from/to central` ; une relance a suffi. Les réessais de la story 2.8 couvrent le wrapper et `dependency:go-offline`, pas ce refus.
+
 ## Traités
 
 Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiées).

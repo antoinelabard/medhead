@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1.29.0
 # Image de données de routing-service (AD-8) : OSRM et l'extrait OpenStreetMap du Grand Londres, prétraité (profil
 # voiture, algorithme MLD). Construite et publiée par .github/workflows/osrm-data.yml ; utilisée telle quelle par
-# Compose et Testcontainers. L'étiquette publiée est OSRM_DATA_TAG. Changer d'extrait : OSRM_EXTRACT_URL, la somme
-# sha256 de ADD --checksum et OSRM_DATA_TAG (une étiquette publiée n'est jamais réécrite).
+# Compose et Testcontainers. L'étiquette publiée est OSRM_DATA_TAG, révisée à chaque changement de l'image (une
+# étiquette publiée n'est jamais réécrite). Changer d'extrait : OSRM_EXTRACT_URL, la somme sha256 de ADD --checksum,
+# OSRM_EXTRACT_DATE et OSRM_DATA_TAG.
 
 ARG OSRM_IMAGE=ghcr.io/project-osrm/osrm-backend:v26.11.0-debian
 
@@ -17,9 +18,10 @@ RUN osrm-extract -p /opt/car.lua /data/greater-london.osm.pbf \
     && rm /data/greater-london.osm.pbf
 
 FROM ${OSRM_IMAGE}
-ARG OSRM_DATA_TAG=2026-01-01
+ARG OSRM_DATA_TAG=2026-12-14.1
+ARG OSRM_EXTRACT_DATE=2026-01-01
 LABEL org.opencontainers.image.title="medhead-osrm-data" \
-      org.opencontainers.image.description="OSRM 26.11.0 et l'extrait OpenStreetMap du Grand Londres du ${OSRM_DATA_TAG} (Geofabrik, © contributeurs OpenStreetMap, ODbL)" \
+      org.opencontainers.image.description="OSRM 26.11.0 et l'extrait OpenStreetMap du Grand Londres du ${OSRM_EXTRACT_DATE} (Geofabrik, © contributeurs OpenStreetMap, ODbL)" \
       org.opencontainers.image.version="${OSRM_DATA_TAG}" \
       org.opencontainers.image.licenses="ODbL-1.0"
 # curl sert uniquement à la sonde de santé (l'image OSRM n'a ni curl, ni wget, ni bash).
@@ -34,4 +36,7 @@ EXPOSE 5000
 # Sonde : une requête de plus proche voisin au centre de Londres doit répondre « Ok ».
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=6 \
     CMD ["curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:5000/nearest/v1/driving/-0.1276,51.5072"]
-ENTRYPOINT ["osrm-routed", "--algorithm", "mld", "--max-table-size", "100", "/data/greater-london.osrm"]
+# Niveau WARNING : au niveau INFO, osrm-routed journalise chaque requête avec son chemin, donc les coordonnées des
+# urgences (R7, AD-15) ; les avertissements et erreurs restent visibles.
+ENTRYPOINT ["osrm-routed", "--verbosity", "WARNING", "--algorithm", "mld", "--max-table-size", "100", \
+    "/data/greater-london.osrm"]

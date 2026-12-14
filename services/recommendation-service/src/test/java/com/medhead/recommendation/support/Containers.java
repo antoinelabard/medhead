@@ -11,7 +11,7 @@ import org.testcontainers.kafka.KafkaContainer;
 public final class Containers {
 
     /** Image de données OSRM, à la même étiquette que {@code infra/osrm/Dockerfile} et Compose. */
-    public static final String OSRM_IMAGE = "ghcr.io/antoinelabard/medhead-osrm-data:2026-01-01";
+    public static final String OSRM_IMAGE = "ghcr.io/antoinelabard/medhead-osrm-data:2026-12-14.1";
 
     private Containers() {
     }
