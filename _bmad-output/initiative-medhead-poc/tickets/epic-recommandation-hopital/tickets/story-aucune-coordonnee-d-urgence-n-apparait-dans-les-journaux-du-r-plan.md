@@ -3,7 +3,7 @@ title: "Aucune coordonnée d'urgence n'apparaît dans les journaux du routage"
 type: fix
 ticket: '10'
 created: '2026-12-14'
-status: built
+status: done
 baseline_revision: '497c007ead96cdfb1376a60ae041bdcfb70c560c'
 route: full
 route_source: auto

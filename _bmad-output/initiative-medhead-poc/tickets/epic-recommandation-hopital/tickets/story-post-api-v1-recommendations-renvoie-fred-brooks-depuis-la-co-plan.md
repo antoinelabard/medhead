@@ -3,7 +3,7 @@ title: 'POST /api/v1/recommendations renvoie Fred Brooks depuis la copie locale'
 type: feature
 ticket: '9'
 created: '2026-12-07'
-status: built
+status: done
 baseline_revision: 'df11e3bd97f65722385c26fdf3e024092d23916c'
 route: full
 route_source: auto

@@ -3,7 +3,7 @@ title: 'Les règles de décision et les erreurs explicites sont appliquées'
 type: feature
 ticket: '3'
 created: '2026-12-07'
-status: built
+status: done
 baseline_revision: '9685490846445585ea400ef0594b1739d7c8dab2'
 route: full
 route_source: auto

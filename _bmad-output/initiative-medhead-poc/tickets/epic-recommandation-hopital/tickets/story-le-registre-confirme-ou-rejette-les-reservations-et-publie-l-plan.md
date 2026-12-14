@@ -3,7 +3,7 @@ title: 'Le registre confirme ou rejette les réservations et publie la nouvelle 
 type: feature
 ticket: '6'
 created: '2026-12-14'
-status: built
+status: done
 baseline_revision: '8e274686df6371b217eead80d48305b07e4f236a'
 route: full
 route_source: auto

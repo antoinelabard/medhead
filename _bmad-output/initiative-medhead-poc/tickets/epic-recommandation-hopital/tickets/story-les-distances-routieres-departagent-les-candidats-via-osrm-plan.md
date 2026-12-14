@@ -3,7 +3,7 @@ title: 'Les distances routières départagent les candidats via OSRM'
 type: feature
 ticket: '2'
 created: '2026-12-07'
-status: built
+status: done
 baseline_revision: 'fe6f71c1fd8f617216a592c7501efb8dcb04b90e'
 route: full
 route_source: auto
