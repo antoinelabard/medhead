@@ -87,10 +87,22 @@ jobs:
       # Jar du générateur OpenAPI mis en cache (storageDir hors de node_modules, que npm ci efface) :
       # évite de le retélécharger depuis Maven Central à chaque exécution (erreurs 429).
       - name: Cache du générateur OpenAPI
+        id: openapi-generator-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.openapi-generator
           key: openapi-generator-${{ hashFiles('frontend/openapitools.json') }}
+
+      # Cache absent (par exemple sur l'exécution de push d'une branche neuve, qui ne voit pas le cache de develop) :
+      # téléchargement avec réessais espacés, à la version de openapitools.json, avant que npm ci ne le tente une fois.
+      - name: Téléchargement du générateur OpenAPI
+        if: steps.openapi-generator-cache.outputs.cache-hit != 'true'
+        run: |
+          version=$(jq -r '."generator-cli".version' openapitools.json)
+          mkdir -p ~/.openapi-generator
+          curl -fsSL --retry 6 --retry-all-errors --retry-delay 20 \
+            -o ~/.openapi-generator/"$version".jar \
+            "https://repo1.maven.org/maven2/org/openapitools/openapi-generator-cli/$version/openapi-generator-cli-$version.jar"
 
       - name: Installation et génération du client OpenAPI
         run: npm ci --no-audit --no-fund

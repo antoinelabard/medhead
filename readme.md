@@ -215,7 +215,7 @@ Livré :
 
 ### Recommandation d'hôpital
 
-En cours. Livré :
+Livré :
 
 - `hospital-registry` importe au démarrage les hôpitaux factices de `contracts/fixtures/` (par défaut quatre jeux, tous dans le Grand Londres : `scenario.json` avec Fred Brooks, Julia Crusher et Beverly Bashir ; `road-vs-crow.json`, `tie.json` et `no-bed.json`, décrits plus bas), choisis par `MEDHEAD_HOSPITAL_REGISTRY_FIXTURES`. Il les enregistre dans PostgreSQL (schéma géré par Flyway) et publie l'état complet de chaque hôpital sur deux topics compactés : `medhead.hospitals.hospital-profile-changed.v1` (nom, position, spécialités) et `medhead.beds.hospital-capacity-changed.v1` (lits disponibles).
 - Publication fiable par outbox : chaque changement est écrit avec sa ligne d'outbox dans une même transaction, puis un relais unique l'envoie à Kafka dans l'ordre. Les événements sont au format CloudEvents (en-têtes `ce_*`), clé `hospitalId`, avec une `version` croissante par hôpital et par topic ; leurs JSON Schema sont dans `contracts/events/`. Un redémarrage avec les mêmes données ne publie rien.

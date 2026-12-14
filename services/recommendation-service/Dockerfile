@@ -13,12 +13,20 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends unzip \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace
+# Distribution Maven du wrapper dans sa propre couche, hors du cache de montage /root/.m2 (non conservé entre
+# exécutions de CI) : une modification de POM ne la retélécharge pas. Réessais espacés contre les refus 429 de
+# Maven Central.
+ENV MAVEN_USER_HOME=/opt/maven-user-home
 COPY .mvn/ .mvn/
-COPY mvnw pom.xml ./
+COPY mvnw ./
+RUN for attempt in 1 2 3 4 5; do ./mvnw -q -v > /dev/null && exit 0; [ "$attempt" -lt 5 ] && sleep $((attempt * 15)); done; exit 1
+COPY pom.xml ./
 COPY contracts/ contracts/
 COPY --from=poms /poms/services/ services/
 RUN --mount=type=cache,target=/root/.m2 \
-    ./mvnw -B -q -pl services/recommendation-service -am dependency:go-offline
+    for attempt in 1 2 3; do \
+        ./mvnw -B -q -pl services/recommendation-service -am dependency:go-offline && exit 0; [ "$attempt" -lt 3 ] && sleep $((attempt * 20)); \
+    done; exit 1
 # Tous les modules : le POM parent les déclare tous.
 COPY services/ services/
 RUN --mount=type=cache,target=/root/.m2 \
