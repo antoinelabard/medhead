@@ -63,3 +63,5 @@ Voie oneshot : deux Dockerfile, une étape de CI, quatre petites retouches de co
 - low, patch partiel — la couche du wrapper n'évite le téléchargement que si le cache de couches `type=gha` est disponible : comportement attendu, ligne de résolution précisée (sans cache, seuls les réessais protègent).
 
 Vérification après patchs : images des deux services construites.
+
+**Après la CI de la PR #22** — l'exécution de push a reçu 429 de Maven Central à chacun des 7 essais sur 2 minutes : les réessais seuls ne suffisent pas pour le jar du générateur. Ajout d'un repli sur le miroir officiel de Maven Central chez Google (`maven-central.storage-download.googleapis.com`), après 3 essais sur Maven Central, avec contrôle de la somme SHA-1 publiée ; même jar (SHA-1 `1c5eb64c…`) vérifié en local, repli testé en rendant Maven Central introuvable. Reste conforme à l'Intent (téléchargement par `curl` avec réessais).

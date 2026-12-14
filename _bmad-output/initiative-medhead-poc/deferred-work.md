@@ -29,7 +29,7 @@ Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiée
   resolution: traité — distribution Maven du wrapper téléchargée dans sa propre couche (`MAVEN_USER_HOME`, hors du cache de montage), avant les POM, avec réessais espacés ; `dependency:go-offline` réessayé. La couche n'évite le téléchargement que si le cache de couches (`type=gha`) est disponible ; sinon (première exécution de push d'une branche neuve), seuls les réessais protègent.
   resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-refactor-sweep-plan.md`
 - entry: « Le job Tests Angular échoue en 429 quand le cache du générateur OpenAPI est absent … » (source : story 2.8)
-  resolution: traité — étape de téléchargement par `curl` avec réessais quand le cache manque, version lue dans `frontend/openapitools.json`.
+  resolution: traité — étape de téléchargement par `curl` quand le cache manque, version lue dans `frontend/openapitools.json` : Maven Central avec réessais, puis repli sur le miroir officiel de Google, somme SHA-1 contrôlée.
   resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-refactor-sweep-plan.md`
 - entry: « La première demande de réservation après un démarrage dépasse les 50 ms … » (source : story 2.5)
   resolution: remplacé par l'entrée de la story 2.7 (« Le premier envoi Kafka après un démarrage … »), qui le reporte à l'epic tenue en charge.
