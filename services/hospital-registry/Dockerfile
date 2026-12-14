@@ -14,12 +14,12 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace
 # Distribution Maven du wrapper dans sa propre couche, hors du cache de montage /root/.m2 (non conservé entre
-# exécutions de CI) : une modification de POM ne la retélécharge pas. Réessais espacés contre les refus 429 de
-# Maven Central.
+# exécutions de CI) : une modification de POM ne la retélécharge pas. Repli sur le miroir Google quand Maven
+# Central la refuse (429) : voir .mvn/wrapper/download-maven.sh.
 ENV MAVEN_USER_HOME=/opt/maven-user-home
 COPY .mvn/wrapper/ .mvn/wrapper/
 COPY mvnw ./
-RUN for attempt in 1 2 3 4 5; do ./mvnw -q -v > /dev/null && exit 0; [ "$attempt" -lt 5 ] && sleep $((attempt * 15)); done; exit 1
+RUN .mvn/wrapper/download-maven.sh
 # Paramètres Maven (repli sur le miroir Google) après la couche du wrapper : les retoucher ne la rebâtit pas.
 COPY .mvn/ .mvn/
 COPY pom.xml ./
