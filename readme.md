@@ -21,7 +21,7 @@ Plateforme MedHead : preuve de concept (PoC) d'un service d'intervention d'urgen
 | Builder et tester hors conteneur | JDK 25, Node ≥ 22.22.3 (24 recommandé, version de `frontend/.nvmrc`) et Docker pour les tests d'intégration Java (Testcontainers) |
 | Proposer un changement | Git et un compte GitHub ayant accès au dépôt ; `gh` (facultatif) |
 
-Maven n'a pas besoin d'être installé : le dépôt fournit le wrapper `./mvnw`, qui télécharge une version épinglée et vérifiée.
+Maven n'a pas besoin d'être installé : le dépôt fournit le wrapper `./mvnw`, qui télécharge une version épinglée et vérifiée. Les dépendances viennent de Maven Central, ou du miroir officiel de Google quand Maven Central refuse un téléchargement (`.mvn/settings.xml`, chargé par `.mvn/maven.config`) ; les sommes de contrôle sont vérifiées sur les deux.
 
 ## Démarrer la PoC
 
