@@ -3,7 +3,7 @@ title: "hospital-registry publie l'état des hôpitaux du scénario sur Kafka"
 type: feature
 ticket: '1'
 created: '2026-12-07'
-status: built
+status: done
 baseline_revision: '06c4ba9908f65ff2450a52292945b59e1d7f86fa'
 route: full
 route_source: auto

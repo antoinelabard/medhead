@@ -3,7 +3,7 @@ title: 'Chaque recommandation publie sa demande de réservation de lit'
 type: feature
 ticket: '5'
 created: '2026-12-07'
-status: built
+status: done
 baseline_revision: '1e9149500c53c8aec05e159f50d0d4869ca76a2d'
 route: full
 route_source: auto

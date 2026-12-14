@@ -3,7 +3,7 @@ title: 'Seul un appelant authentifié obtient une recommandation'
 type: feature
 ticket: '4'
 created: '2026-12-07'
-status: built
+status: done
 baseline_revision: '0798387e27a054cc5b6b6b2a4611f24ae734228a'
 route: full
 route_source: auto

@@ -3,7 +3,7 @@ title: "L'API répond dans le délai quand OSRM ou Kafka est coupé"
 type: feature
 ticket: '7'
 created: '2026-12-14'
-status: built
+status: done
 baseline_revision: '9ccfea2367fd5b725ff7f581fb0a27d793ea3ef3'
 route: full
 route_source: auto

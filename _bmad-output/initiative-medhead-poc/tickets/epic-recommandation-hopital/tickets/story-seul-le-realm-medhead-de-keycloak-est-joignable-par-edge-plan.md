@@ -3,7 +3,7 @@ title: "Seul le realm medhead de Keycloak est joignable par edge"
 type: fix
 ticket: '11'
 created: '2026-12-14'
-status: built
+status: done
 baseline_revision: 'e9f9106382ebfc2de6b94089196b6441d3862d60'
 route: full
 route_source: auto

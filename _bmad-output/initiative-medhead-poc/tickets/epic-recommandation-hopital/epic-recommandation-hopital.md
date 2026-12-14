@@ -9,6 +9,7 @@ companions:
   - _bmad-output/initiative-medhead-plateforme/architecture-medhead-plateforme/architecture-medhead-plateforme.md
 after: []
 risk: high
+status: done
 ---
 
 # L'API recommande l'hôpital compétent le plus proche par la route et réserve un lit
@@ -73,3 +74,4 @@ Un appelant authentifié obtient la recommandation correcte du scénario de réf
 - Decision: 2026-12-07 — `no-hospital-available` renvoie 422 Unprocessable Content (requête valide sans résultat possible).
 - Decision: 2026-12-07 — le registre déclare dès la story 1 les deux chemins de base, écriture et lecture (`MEDHEAD_HOSPITAL_REGISTRY_DB_WRITE_URL`, `_READ_URL`), conformément à AD-13.
 - Decision: 2026-12-14 — rétrospective rejetée sur R7 (coordonnées dans les journaux d'OSRM) : stories 10 (journaux du routage, bloquante) et 11 (Keycloak via edge) ajoutées après le refactor sweep ; le verdict est repris une fois la story 10 faite (epic-recommandation-hopital-retrospective.md).
+- Decision: 2026-12-14 — epic close à la demande de l'utilisateur : rétrospective acceptée avec points ouverts (epic-recommandation-hopital-retrospective.md, PR #26) ; stories 2.1 à 2.11 à done. Restent suivis hors de cet epic : reformulations de R2, R7 et AD-5 (actions 4 et 5 de la rétrospective), reports vers epic-tenue-en-charge et le prochain refactor sweep, entrées de deferred-work.md.
