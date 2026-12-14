@@ -87,10 +87,32 @@ jobs:
       # Jar du générateur OpenAPI mis en cache (storageDir hors de node_modules, que npm ci efface) :
       # évite de le retélécharger depuis Maven Central à chaque exécution (erreurs 429).
       - name: Cache du générateur OpenAPI
+        id: openapi-generator-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.openapi-generator
           key: openapi-generator-${{ hashFiles('frontend/openapitools.json') }}
+
+      # Cache absent (par exemple sur l'exécution de push d'une branche neuve, qui ne voit pas le cache de develop) :
+      # téléchargement avant que npm ci ne le tente une fois, à la version de openapitools.json. Maven Central refuse
+      # parfois une adresse de runner pendant plusieurs minutes (429) : repli sur le miroir officiel de Google,
+      # contrôlé par la somme SHA-1 publiée avec l'artefact.
+      - name: Téléchargement du générateur OpenAPI
+        if: steps.openapi-generator-cache.outputs.cache-hit != 'true'
+        run: |
+          version=$(jq -r '."generator-cli".version' openapitools.json)
+          path="org/openapitools/openapi-generator-cli/$version/openapi-generator-cli-$version.jar"
+          jar=~/.openapi-generator/"$version".jar
+          mkdir -p ~/.openapi-generator
+          for repository in https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do
+            if curl -fsSL --retry 3 --retry-all-errors --retry-delay 10 -o "$jar" "$repository/$path" \
+              && echo "$(curl -fsSL --retry 3 --retry-all-errors --retry-delay 10 "$repository/$path.sha1")  $jar" \
+                | sha1sum -c -; then
+              exit 0
+            fi
+            rm -f "$jar"
+          done
+          exit 1
 
       - name: Installation et génération du client OpenAPI
         run: npm ci --no-audit --no-fund

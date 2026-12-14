@@ -70,18 +70,23 @@ class KafkaBedReservationPublisher implements BedReservationPublisher, Applicati
                 return;
             } catch (RuntimeException e) {
                 last = e;
-                sleep();
+                if (!pause()) {
+                    break;
+                }
             }
         }
         log.warn("Reservation topic metadata not loaded at startup ({})",
                 last == null ? "timeout" : last.getClass().getSimpleName());
     }
 
-    private static void sleep() {
+    /** @return faux si le fil est interrompu : le préchauffage s'arrête alors. */
+    private static boolean pause() {
         try {
             Thread.sleep(100);
+            return true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            return false;
         }
     }
 

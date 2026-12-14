@@ -11,19 +11,15 @@ import com.medhead.registry.domain.Hospital;
 import com.medhead.registry.domain.HospitalId;
 import com.medhead.registry.support.Contracts;
 import com.medhead.registry.support.IntegrationTest;
+import com.medhead.registry.support.TopicRecords;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.clients.consumer.KafkaConsumer;
-import org.apache.kafka.common.TopicPartition;
-import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -182,22 +178,7 @@ class HospitalPublicationTest extends IntegrationTest {
 
     /** Tous les messages d'un topic, depuis le début, limités aux hôpitaux du scénario. */
     private static List<ConsumerRecord<String, String>> scenarioRecords(String topic) {
-        Map<String, Object> config = Map.of(
-                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
-                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
-                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
-        List<ConsumerRecord<String, String>> records = new ArrayList<>();
-        try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(config)) {
-            List<TopicPartition> partitions = consumer.partitionsFor(topic).stream()
-                    .map(p -> new TopicPartition(topic, p.partition())).toList();
-            consumer.assign(partitions);
-            consumer.seekToBeginning(partitions);
-            Map<TopicPartition, Long> end = consumer.endOffsets(partitions);
-            while (partitions.stream().anyMatch(p -> consumer.position(p) < end.get(p))) {
-                consumer.poll(Duration.ofMillis(200)).forEach(records::add);
-            }
-        }
-        records.sort(java.util.Comparator.comparingLong(ConsumerRecord::timestamp));
-        return records.stream().filter(r -> SCENARIO_IDS.contains(UUID.fromString(r.key()))).toList();
+        return TopicRecords.all(KAFKA.getBootstrapServers(), topic).stream()
+                .filter(r -> SCENARIO_IDS.contains(UUID.fromString(r.key()))).toList();
     }
 }

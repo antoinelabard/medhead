@@ -5,6 +5,10 @@
   summary: Épingler la version du frontend BuildKit (`# syntax=docker/dockerfile:1` → version exacte) dans tous les Dockerfile.
   evidence: `docker/dockerfile:1` est une étiquette mouvante, contraire à « versions exactes épinglées » ; motif présent dans les quatre Dockerfile depuis la story 1.1 (relevé en revue de la story 1.4).
 
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-refactor-sweep-plan.md`
+  summary: Le job Tests Angular échoue en 429 quand le cache du générateur OpenAPI est absent.
+  evidence: PR #21, exécution 49297247374 (push sur une branche neuve) : « Cache not found » puis `Request failed with status code 429` sur le jar 7.27.0, deux fois ; une exécution de push ne voit que les caches de sa branche et de `main`, pas ceux de `develop`. L'exécution de PR, qui voit le cache de `develop`, passe.
+
 ## Traités
 
 Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiées).
@@ -18,6 +22,27 @@ Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiée
 - entry: « Préchauffer le client OSRM avant que recommendation-service se déclare prêt … » (source : story 2.2)
   resolution: traité par la story 2.7 — `OsrmWarmUp` appelle OSRM hors disjoncteur jusqu'à deux réponses dans le délai (5 s au plus) avant la readiness ; `ResilienceTest` vérifie la première recommandation par la route avec le délai réel de 80 ms.
   resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-l-api-repond-dans-le-delai-quand-osrm-ou-kafka-est-coupe-plan.md`
+- entry: « `POST /api/v1/recommendations` depuis la copie locale alimentée par Kafka … » (source : story 2.1)
+  resolution: traité — repris comme story 9 (2.9) de epic-recommandation-hopital, livrée.
+  resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-post-api-v1-recommendations-renvoie-fred-brooks-depuis-la-co-plan.md` ; constaté dans `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-refactor-sweep-plan.md`
+- entry: « Rendre les builds Docker des services Java insensibles aux refus de Maven Central (429) … » (source : story 2.2)
+  resolution: traité — distribution Maven du wrapper téléchargée dans sa propre couche (`MAVEN_USER_HOME`, hors du cache de montage), avant les POM, avec réessais espacés ; `dependency:go-offline` réessayé. La couche n'évite le téléchargement que si le cache de couches (`type=gha`) est disponible ; sinon (première exécution de push d'une branche neuve), seuls les réessais protègent.
+  resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-refactor-sweep-plan.md`
+- entry: « Le job Tests Angular échoue en 429 quand le cache du générateur OpenAPI est absent … » (source : story 2.8)
+  resolution: traité — étape de téléchargement par `curl` quand le cache manque, version lue dans `frontend/openapitools.json` : Maven Central avec réessais, puis repli sur le miroir officiel de Google, somme SHA-1 contrôlée.
+  resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-refactor-sweep-plan.md`
+- entry: « La première demande de réservation après un démarrage dépasse les 50 ms … » (source : story 2.5)
+  resolution: remplacé par l'entrée de la story 2.7 (« Le premier envoi Kafka après un démarrage … »), qui le reporte à l'epic tenue en charge.
+  resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-refactor-sweep-plan.md`
+- entry: « L'étape Cucumber « les hôpitaux du jeu » doit attendre l'application des versions … » (source : story 2.9)
+  resolution: reporté explicitement — sans effet tant que la suite Cucumber de recommendation-service ne tourne pas avec le registre (aucun lit consommé) ; à reprendre avec les parcours E2E de l'epic page de recherche, qui rechargent le jeu (AD-17).
+  resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-refactor-sweep-plan.md`
+- entry: « Le premier envoi Kafka après un démarrage de recommendation-service répond encore parfois `not-requested` … » (source : story 2.7)
+  resolution: reporté explicitement à l'epic tenue en charge, qui mesure le chemin d'envoi sous charge ; sans message factice sur le topic des demandes.
+  resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-refactor-sweep-plan.md`
+- entry: « Réserver le client Keycloak `medhead-load-test` … au profil `load` » (source : story 2.4)
+  resolution: reporté explicitement à l'epic tenue en charge, qui crée le profil `load`.
+  resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-refactor-sweep-plan.md`
 
 - source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-post-api-v1-recommendations-renvoie-fred-brooks-a-partir-des-plan.md`
   summary: `POST /api/v1/recommendations` depuis la copie locale alimentée par Kafka, avec le scénario Cucumber Fred Brooks.
