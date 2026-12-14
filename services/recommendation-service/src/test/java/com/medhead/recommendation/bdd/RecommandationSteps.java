@@ -9,6 +9,7 @@ import com.medhead.recommendation.domain.CandidateHospital;
 import com.medhead.recommendation.domain.GeoPoint;
 import com.medhead.recommendation.domain.LocalHospitalView;
 import com.medhead.recommendation.support.StateEventPublisher;
+import com.medhead.recommendation.support.TopicReader;
 import io.cucumber.java.fr.Alors;
 import io.cucumber.java.fr.Et;
 import io.cucumber.java.fr.Quand;
@@ -91,6 +92,17 @@ public class RecommandationSteps {
     public void lHopitalEstRecommande(String hospitalName) throws Exception {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(body().at("/hospital/name").asString()).isEqualTo(hospitalName);
+    }
+
+    @Et("une demande de réservation de lit est publiée pour cette recommandation")
+    public void uneDemandeDeReservationEstPubliee() throws Exception {
+        JsonNode recommendation = body();
+        assertThat(recommendation.get("reservation").asString()).isEqualTo("requested");
+        String recommendationId = recommendation.get("recommendationId").asString();
+        String hospitalId = recommendation.at("/hospital/hospitalId").asString();
+        await().atMost(Duration.ofSeconds(10)).until(() -> TopicReader.readAll(bootstrapServers,
+                        "medhead.beds.bed-reservation-requested.v1").stream()
+                .anyMatch(r -> r.key().equals(hospitalId) && r.value().contains(recommendationId)));
     }
 
     @Et("la recommandation suit la distance routière")

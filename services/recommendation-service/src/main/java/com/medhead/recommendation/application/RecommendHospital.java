@@ -1,8 +1,10 @@
 package com.medhead.recommendation.application;
 
+import com.medhead.recommendation.application.port.BedReservationPublisher;
 import com.medhead.recommendation.application.port.SpecialtyCatalog;
 import com.medhead.recommendation.application.port.TravelDistancePort;
 import com.medhead.recommendation.application.port.TravelDistanceUnavailableException;
+import com.medhead.recommendation.domain.BedReservationRequest;
 import com.medhead.recommendation.domain.CandidateHospital;
 import com.medhead.recommendation.domain.GeoPoint;
 import com.medhead.recommendation.domain.HospitalRecommender;
@@ -10,18 +12,21 @@ import com.medhead.recommendation.domain.LocalHospitalView;
 import com.medhead.recommendation.domain.Recommendation;
 import com.medhead.recommendation.domain.ServiceArea;
 import com.medhead.recommendation.domain.Specialty;
+import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
  * Cas d'usage : recommander l'hôpital compétent le plus proche par la route (AD-7, AD-8, AD-9). Les candidats
  * viennent de la copie locale ; seuls les {@code k} plus proches à vol d'oiseau sont soumis au calcul routier. Si les
  * distances routières manquent, la recommandation se replie sur le vol d'oiseau et est marquée dégradée. Avant toute
- * recherche, la spécialité doit appartenir au référentiel NHS et la position à la zone couverte. La demande n'est pas
+ * recherche, la spécialité doit appartenir au référentiel NHS et la position à la zone couverte. Chaque
+ * recommandation publie une demande de réservation de lit ; un refus n'en publie aucune (AD-5). La demande n'est pas
  * conservée.
  */
 public class RecommendHospital {
@@ -30,14 +35,19 @@ public class RecommendHospital {
     private final TravelDistancePort travelDistance;
     private final Set<String> knownSpecialties;
     private final ServiceArea serviceArea;
+    private final BedReservationPublisher reservations;
+    private final Clock clock;
     private final Settings settings;
 
     public RecommendHospital(LocalHospitalView view, TravelDistancePort travelDistance, SpecialtyCatalog specialties,
-                             ServiceArea serviceArea, Settings settings) {
+                             ServiceArea serviceArea, BedReservationPublisher reservations, Clock clock,
+                             Settings settings) {
         this.view = Objects.requireNonNull(view, "view");
         this.travelDistance = Objects.requireNonNull(travelDistance, "travelDistance");
         this.knownSpecialties = specialties.findAll().stream().map(Specialty::code).collect(Collectors.toUnmodifiableSet());
         this.serviceArea = Objects.requireNonNull(serviceArea, "serviceArea");
+        this.reservations = Objects.requireNonNull(reservations, "reservations");
+        this.clock = Objects.requireNonNull(clock, "clock");
         this.settings = Objects.requireNonNull(settings, "settings");
     }
 
@@ -62,7 +72,20 @@ public class RecommendHospital {
             return new RecommendationResult.NoHospitalAvailable(
                     HospitalRecommender.noHospitalReason(specialty, candidates));
         }
-        return new RecommendationResult.Recommended(byRoadOrCrowFlight(emergency, shortlist));
+        Recommendation recommendation = byRoadOrCrowFlight(emergency, shortlist);
+        UUID recommendationId = UUID.randomUUID();
+        boolean requested = publish(new BedReservationRequest(recommendationId,
+                recommendation.hospital().hospitalId(), specialty, clock.instant()));
+        return new RecommendationResult.Recommended(recommendation, recommendationId, requested);
+    }
+
+    /** Une publication qui échoue ne fait jamais perdre la recommandation (AD-5) : elle est « non demandée ». */
+    private boolean publish(BedReservationRequest request) {
+        try {
+            return reservations.publish(request);
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     private Recommendation byRoadOrCrowFlight(GeoPoint emergency, List<CandidateHospital> shortlist) {

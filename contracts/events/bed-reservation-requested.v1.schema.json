@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:medhead:event:medhead.beds.bed-reservation-requested.v1",
+  "title": "bed-reservation-requested v1",
+  "description": "Demande de réservation d'un lit après une recommandation (AD-5). Topic medhead.beds.bed-reservation-requested.v1, clé hospitalId, producteur recommendation-service. Ni coordonnées ni donnée patient (AD-4).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["recommendationId", "hospitalId", "specialty", "requestedAt"],
+  "properties": {
+    "recommendationId": { "type": "string", "format": "uuid" },
+    "hospitalId": { "type": "string", "format": "uuid" },
+    "specialty": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "requestedAt": { "type": "string", "format": "date-time", "pattern": "Z$" }
+  }
+}

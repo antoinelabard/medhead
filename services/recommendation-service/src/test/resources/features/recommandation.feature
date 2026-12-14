@@ -9,6 +9,7 @@ Fonctionnalité: Recommandation de l'hôpital compétent le plus proche
     Quand une urgence en "cardiology" est signalée près de l'hôpital "Hôpital Fred Brooks"
     Alors l'hôpital "Hôpital Fred Brooks" est recommandé
     Et la recommandation suit la distance routière
+    Et une demande de réservation de lit est publiée pour cette recommandation
 
   Scénario: un hôpital sans lit disponible n'est pas recommandé même s'il est le plus proche
     Étant donné les hôpitaux du jeu "scenario"

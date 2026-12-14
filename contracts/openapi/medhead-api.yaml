@@ -124,8 +124,12 @@ components:
           example: -0.119
     Recommendation:
       type: object
-      required: [hospital, distanceMeters, degraded]
+      required: [recommendationId, hospital, distanceMeters, degraded, reservation]
       properties:
+        recommendationId:
+          type: string
+          format: uuid
+          description: Identifiant de la recommandation, repris par l'événement de réservation de lit
         hospital:
           $ref: '#/components/schemas/RecommendedHospital'
         distanceMeters:
@@ -136,6 +140,13 @@ components:
         degraded:
           type: boolean
           description: Vrai quand la distance est estimée à vol d'oiseau faute de distance routière
+        reservation:
+          type: string
+          enum: [requested, not-requested]
+          description: >-
+            `requested` : la demande de réservation d'un lit a été publiée et accusée par le bus ;
+            `not-requested` : pas d'accusé dans le délai, la recommandation reste valable mais aucun lit
+            n'est réservé.
     RecommendedHospital:
       type: object
       required: [hospitalId, name, latitude, longitude, availableBeds]
