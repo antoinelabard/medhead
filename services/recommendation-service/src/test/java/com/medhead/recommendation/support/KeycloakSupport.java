@@ -117,6 +117,38 @@ public final class KeycloakSupport {
         }
     }
 
+    /**
+     * Crée, s'ils n'existent pas, un client public à mot de passe direct et un utilisateur sans rôle dans le realm
+     * {@code medhead}, propres au test : les essais de mots de passe ne touchent pas l'utilisateur {@code dispatcher}.
+     */
+    public static synchronized void ensurePasswordUser(String clientId, String username, String password) {
+        String admin = masterAdminToken();
+        String base = internalUrl() + "/admin/realms/medhead";
+        if (JSON.readTree(send(admin, "GET", base + "/clients?clientId=" + clientId, null).body()).isEmpty()) {
+            HttpResponse<String> client = send(admin, "POST", base + "/clients", """
+                    {"clientId":"%s","publicClient":true,"directAccessGrantsEnabled":true,
+                     "standardFlowEnabled":false}""".formatted(clientId));
+            assertThat(client.statusCode()).as(client.body()).isEqualTo(201);
+        }
+        if (JSON.readTree(send(admin, "GET", base + "/users?exact=true&username=" + username, null).body()).isEmpty()) {
+            HttpResponse<String> user = send(admin, "POST", base + "/users", """
+                    {"username":"%s","enabled":true,"email":"%s@medhead.invalid","emailVerified":true,
+                     "firstName":"Essai","lastName":"Verrouillage",
+                     "credentials":[{"type":"password","value":"%s","temporary":false}]}"""
+                    .formatted(username, username, password));
+            assertThat(user.statusCode()).as(user.body()).isEqualTo(201);
+        }
+    }
+
+    /** État de la protection contre la force brute pour un utilisateur du realm {@code medhead}. */
+    public static JsonNode bruteForceStatus(String username) {
+        String admin = masterAdminToken();
+        String base = internalUrl() + "/admin/realms/medhead";
+        String id = JSON.readTree(send(admin, "GET", base + "/users?exact=true&username=" + username, null).body())
+                .get(0).get("id").asString();
+        return JSON.readTree(send(admin, "GET", base + "/attack-detection/brute-force/users/" + id, null).body());
+    }
+
     private static JsonNode post(String url, Map<String, String> fields) {
         String body = fields.entrySet().stream()
                 .map(e -> e.getKey() + "=" + URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8))

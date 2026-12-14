@@ -115,12 +115,12 @@ Propositions, rien n'est appliqué par la rétrospective. Les corrections passen
 
 **À faire avant de reprendre le verdict (bloquant) :**
 
-1. **F5 — Plus de coordonnées dans les journaux d'OSRM.** `--verbosity WARNING` sur `osrm-routed` dans `infra/osrm/Dockerfile`, nouvelle étiquette d'image, publiée par le workflow « Données OSRM » (lancé par l'utilisateur, hitl), étiquette reportée dans `compose.yaml` et `IntegrationTest` ; test ou contrôle qui vérifie l'absence de `/table/v1/` dans les journaux du conteneur. Responsable : utilisateur (publication) et build (story). Sofia crée la story.
+1. **F5 — Plus de coordonnées dans les journaux d'OSRM.** — *Fait (story 2.10, PR #24).* `--verbosity WARNING` sur `osrm-routed` dans `infra/osrm/Dockerfile`, nouvelle étiquette d'image, publiée par le workflow « Données OSRM » (lancé par l'utilisateur, hitl), étiquette reportée dans `compose.yaml` et `IntegrationTest` ; test ou contrôle qui vérifie l'absence de `/table/v1/` dans les journaux du conteneur. Responsable : utilisateur (publication) et build (story). Sofia crée la story.
 
 **À faire rapidement (non bloquant) :**
 
-2. **F8 — Keycloak : n'exposer par `edge` que `/auth/realms/medhead/` et `/auth/resources/`**, 404 sur `/auth/admin` et le realm `master` ; `bruteForceProtected: true` dans le realm. Responsable : build (story).
-3. **F7 — Readme, dépannage du mot de passe PostgreSQL : supprimer aussi `medhead_kafka-data`.** Correction d'une ligne. Responsable : build (avec la story 1 ou 2).
+2. **F8 — Keycloak : n'exposer par `edge` que `/auth/realms/medhead/` et `/auth/resources/`**, 404 sur `/auth/admin` et le realm `master` ; `bruteForceProtected: true` dans le realm. Responsable : build (story). — *Story 2.11, ouverte, bloquante pour le verdict (décision du 2026-12-14).*
+3. **F7 — Readme, dépannage du mot de passe PostgreSQL : supprimer aussi `medhead_kafka-data`.** — *Fait (story 2.10, PR #24).* Correction d'une ligne. Responsable : build (avec la story 1 ou 2).
 4. **F3 — Réconciliation de spécification (décision du 2026-12-14) :** reformuler R2 (fichier d'epic) et AD-5 (architecture) pour dire que `not-requested` signifie « non confirmée dans le délai, peut encore aboutir » ; étendre `ResilienceTest` (ordre 3) pour vérifier qu'après reprise la demande arrive bien sur le topic. Responsables : Sofia (R2), Winston (`bmad-agent-architect`, AD-5), build (test).
 5. **F6 — Réconciliation de R7 :** l'URL interne d'OSRM porte les coordonnées (réseau `backend`) ; préciser que « jamais dans une URL » vise l'API publique, comme le plan 2.2. Responsable : Sofia.
 
@@ -153,6 +153,13 @@ Décision de l'utilisateur (2026-12-14) : **aucun ADR**, les décisions restent 
 - `Done when`, démontré en CI (`./mvnw -B verify`, PR #22 verte) et sur la PoC : scénarios BDD (Fred Brooks, sans lit, route contre vol d'oiseau, égalité, aucun hôpital, hors liste NHS, hors zone) ; 401 sans jeton, 200 avec ; événement de réservation à chaque recommandation, aucun sur refus ; capacité confirmée revenue dans la copie locale (prouvée en deux moitiés en CI, d'un bout à l'autre sur la PoC) ; réponse dans le délai avec OSRM ou Kafka figé ; contrat OpenAPI publié, images démarrées par Compose.
 - Exigence non tenue : **R7** (« jamais dans … un journal ») — coordonnées des urgences dans les journaux de `routing-service` (F5, vu sur la PoC).
 - Pour reprendre le verdict : action 1 faite et vérifiée sur la PoC ; le verdict attendu est alors **accepted-with-open-items** (actions 2 à 7 suivies).
+
+### Reprise du 2026-12-14 (après la PR #24)
+
+- Action 1 faite : story 2.10 mergée (`e9f9106`) ; image `medhead-osrm-data:2026-12-14.1` (`sha256:050e50fd…`) tirée de GHCR ; PoC sur `develop` : recommandations `degraded: false`, journaux de `routing-service` vides (aucune ligne `/table/v1/` ni coordonnée). `OsrmContainerTest.osrmDoesNotLogRequestCoordinates` vert en CI. **R7 tenue.** Action 3 (readme, volume Kafka) faite dans la même story.
+- `pending_tickets` : `2.11` (ajoutée par cette rétrospective, `planned`). Verdict machine : **rejected** (ticket inachevé).
+- Décision de l'utilisateur (2026-12-14) : **attendre la story 2.11** ; le verdict reste **rejected** et sera repris à **accepted-with-open-items** une fois la 2.11 mergée.
+- Nouveaux reports issus de la story 2.10 (`deferred-work.md`) : Geofabrik refuse les runners GitHub (image OSRM construite et poussée en local) ; refus de dépendances Maven Central dans les builds Docker Java.
 
 ## Open questions
 

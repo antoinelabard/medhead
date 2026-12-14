@@ -5,6 +5,11 @@
   "sslRequired": "external",
   "registrationAllowed": false,
   "loginWithEmailAllowed": false,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 5,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
   "accessTokenLifespan": 300,
   "roles": {
     "realm": [
