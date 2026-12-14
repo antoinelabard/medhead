@@ -225,6 +225,8 @@ En cours. Livré :
 
 Réservation (AD-5) : chaque recommandation publie une demande de réservation de lit, `medhead.beds.bed-reservation-requested.v1` (CloudEvents, clé `hospitalId`, `{recommendationId, hospitalId, specialty, requestedAt}`, sans coordonnées, JSON Schema dans `contracts/events/`). La réponse porte le même `recommendationId` et `reservation` : `requested` si Kafka a accusé réception dans le délai (`MEDHEAD_RECOMMENDATION_SERVICE_PUBLISH_TIMEOUT`, 50 ms par défaut), sinon `not-requested`, la recommandation restant valable ; le compteur `medhead.reservation.publish.failures` mesure ces échecs (lisible aujourd'hui sur `/actuator/metrics`, port de gestion 8081 ; il deviendra `medhead_reservation_publish_failures_total` avec l'endpoint Prometheus de l'epic tenue en charge). Un refus ne publie rien.
 
+`hospital-registry` décide de chaque demande (groupe `hospital-registry`) sur la base primaire, dans une seule transaction : il décompte un lit sous verrouillage optimiste (jamais sous zéro), retient l'identifiant CloudEvents de la demande (`processed_event`, un doublon n'est traité qu'une fois) et écrit dans l'outbox `medhead.beds.bed-reservation-confirmed.v1` puis la nouvelle capacité, ou `medhead.beds.bed-reservation-rejected.v1` (`reason` : `no-bed-available`, `unknown-hospital`). La copie locale de `recommendation-service` reçoit la capacité décrémentée : après deux demandes de cardiologie près de Fred Brooks (2 lits), la troisième reçoit `no-hospital-available`. Redémarrer `hospital-registry` réimporte les jeux et rend leurs lits. `MEDHEAD_HOSPITAL_REGISTRY_BED_REPLENISH=true` (profils de test et de charge) remet la capacité du dernier import après chaque confirmation. Un message illisible est ignoré (avertissement sans son contenu) ; une erreur de base est retentée chaque seconde, sans perte.
+
 Authentification (AD-10) : la recommandation exige un jeton d'accès Keycloak, realm `medhead` (`infra/keycloak/medhead-realm.json`, versionné sans secret, importé au démarrage). Le jeton doit avoir pour émetteur l'URL publique (`MEDHEAD_PUBLIC_URL`, par défaut `https://localhost`, suivie de `/auth/realms/medhead`), l'audience `medhead-api` et le rôle `emergency-dispatcher` ; sinon 401 (sans jeton valide) ou 403 (sans le rôle), en Problem Details. `recommendation-service` lit les clés de signature par l'adresse interne de Keycloak. `GET /api/v1/specialties` reste public. Clients : `medhead-frontend` (page Angular, Authorization Code avec PKCE) et `medhead-load-test` (`client_credentials`, jeton de 30 min) ; utilisateur de démonstration `dispatcher`. Si `MEDHEAD_EDGE_PORT` n'est pas 443, ajuster `MEDHEAD_PUBLIC_URL` (par exemple `https://localhost:8443`).
 
 Demander une recommandation (urgence cardiologique près de l'hôpital Fred Brooks) :
@@ -256,6 +258,8 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-s
   --topic medhead.hospitals.hospital-profile-changed.v1 --from-beginning --timeout-ms 5000 \
   --property print.key=true --property print.headers=true
 ```
+
+Remplacer le topic par `medhead.beds.bed-reservation-confirmed.v1`, `medhead.beds.bed-reservation-rejected.v1` ou `medhead.beds.hospital-capacity-changed.v1` pour suivre le cycle de réservation.
 
 Les tests d'intégration et les scénarios démarrent PostgreSQL, Kafka, OSRM et Keycloak avec Testcontainers : Docker doit être disponible pour `./mvnw verify`.
 

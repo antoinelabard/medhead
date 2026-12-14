@@ -2,13 +2,8 @@ package com.medhead.registry.adapters.out.persistence;
 
 import com.medhead.registry.application.port.HospitalStore;
 import com.medhead.registry.domain.Hospital;
-import com.medhead.registry.domain.HospitalCapacityChanged;
-import com.medhead.registry.domain.HospitalProfileChanged;
-import com.medhead.registry.domain.HospitalStateEvent;
 import com.medhead.registry.domain.RegisteredHospital;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -16,26 +11,22 @@ import java.util.function.Supplier;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Adaptateur sortant : hôpitaux et outbox en PostgreSQL, sur la source d'écriture (AD-6, AD-13).
- * L'événement reçoit son identifiant CloudEvents à l'insertion dans l'outbox.
+ * Un import fixe aussi la capacité initiale, celle que remet le réapprovisionnement (AD-18).
  */
 @Component
 class JdbcHospitalStore implements HospitalStore {
 
-    static final String PROFILE_TOPIC = "medhead.hospitals.hospital-profile-changed.v1";
-    static final String CAPACITY_TOPIC = "medhead.beds.hospital-capacity-changed.v1";
-
     private final JdbcClient jdbc;
     private final TransactionTemplate transactions;
-    private final JsonMapper jsonMapper;
+    private final OutboxWriter outbox;
 
-    JdbcHospitalStore(JdbcClient jdbc, TransactionTemplate transactions, JsonMapper jsonMapper) {
+    JdbcHospitalStore(JdbcClient jdbc, TransactionTemplate transactions, OutboxWriter outbox) {
         this.jdbc = jdbc;
         this.transactions = transactions;
-        this.jsonMapper = jsonMapper;
+        this.outbox = outbox;
     }
 
     @Override
@@ -74,12 +65,13 @@ class JdbcHospitalStore implements HospitalStore {
         // croissantes). Sinon, la ligne est déjà verrouillée par findByCodeForUpdate.
         boolean firstRegistration = registered.profileVersion() == 1 && registered.capacityVersion() == 1;
         jdbc.sql(firstRegistration ? """
-                        INSERT INTO hospital (id, code, name, latitude, longitude, available_beds,
+                        INSERT INTO hospital (id, code, name, latitude, longitude, available_beds, initial_beds,
                                               profile_version, capacity_version)
-                        VALUES (:id, :code, :name, :latitude, :longitude, :beds, :profileVersion, :capacityVersion)"""
+                        VALUES (:id, :code, :name, :latitude, :longitude, :beds, :beds, :profileVersion,
+                                :capacityVersion)"""
                         : """
                         UPDATE hospital SET name = :name, latitude = :latitude, longitude = :longitude,
-                            available_beds = :beds, profile_version = :profileVersion,
+                            available_beds = :beds, initial_beds = :beds, profile_version = :profileVersion,
                             capacity_version = :capacityVersion
                         WHERE id = :id AND code = :code""")
                 .param("id", id)
@@ -98,40 +90,7 @@ class JdbcHospitalStore implements HospitalStore {
                     .param("code", specialty)
                     .update();
         }
-        for (HospitalStateEvent event : change.events()) {
-            jdbc.sql("""
-                            INSERT INTO outbox (event_id, topic, message_key, payload)
-                            VALUES (:eventId, :topic, :key, CAST(:payload AS jsonb))""")
-                    .param("eventId", UUID.randomUUID())
-                    .param("topic", topicOf(event))
-                    .param("key", event.hospitalId().toString())
-                    .param("payload", jsonMapper.writeValueAsString(payloadOf(event)))
-                    .update();
-        }
-    }
-
-    private static String topicOf(HospitalStateEvent event) {
-        return switch (event) {
-            case HospitalProfileChanged ignored -> PROFILE_TOPIC;
-            case HospitalCapacityChanged ignored -> CAPACITY_TOPIC;
-        };
-    }
-
-    /** Payload en camelCase, mêmes noms que l'OpenAPI et le JSON Schema de {@code contracts/events/}. */
-    private static Map<String, Object> payloadOf(HospitalStateEvent event) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("hospitalId", event.hospitalId().toString());
-        payload.put("version", event.version());
-        switch (event) {
-            case HospitalProfileChanged profile -> {
-                payload.put("name", profile.name());
-                payload.put("latitude", profile.latitude());
-                payload.put("longitude", profile.longitude());
-                payload.put("specialties", profile.specialties());
-            }
-            case HospitalCapacityChanged capacity -> payload.put("availableBeds", capacity.availableBeds());
-        }
-        return payload;
+        outbox.append(change.events());
     }
 
     private record Row(UUID id, String code, String name, double latitude, double longitude, int availableBeds,
