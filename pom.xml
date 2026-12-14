@@ -34,10 +34,17 @@
         <testcontainers.version>2.0.5</testcontainers.version>
         <flyway.version>13.13.0</flyway.version>
         <archunit.version>1.5.1</archunit.version>
+        <!-- Disjoncteur OSRM (AD-8), bibliothèque seule ; vérifiée le 2026-12-14 -->
+        <resilience4j.version>2.4.0</resilience4j.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>io.github.resilience4j</groupId>
+                <artifactId>resilience4j-circuitbreaker</artifactId>
+                <version>${resilience4j.version}</version>
+            </dependency>
             <dependency>
                 <groupId>com.tngtech.archunit</groupId>
                 <artifactId>archunit-junit5</artifactId>

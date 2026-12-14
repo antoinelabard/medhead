@@ -3,7 +3,6 @@ package com.medhead.recommendation.support;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.kafka.KafkaContainer;
 
 /**
@@ -13,15 +12,11 @@ import org.testcontainers.kafka.KafkaContainer;
  */
 public abstract class IntegrationTest {
 
-    protected static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.4.0")
-            .withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false");
-
     /** Image de données OSRM, à la même étiquette que {@code infra/osrm/Dockerfile} et Compose. */
-    public static final String OSRM_IMAGE = "ghcr.io/antoinelabard/medhead-osrm-data:2026-01-01";
+    public static final String OSRM_IMAGE = Containers.OSRM_IMAGE;
 
-    protected static final GenericContainer<?> OSRM = new GenericContainer<>(OSRM_IMAGE)
-            .withExposedPorts(5000)
-            .waitingFor(Wait.forHttp("/nearest/v1/driving/-0.1276,51.5072").forStatusCode(200));
+    protected static final KafkaContainer KAFKA = Containers.newKafka();
+    protected static final GenericContainer<?> OSRM = Containers.newOsrm();
 
     static {
         OSRM.start();
@@ -40,8 +35,8 @@ public abstract class IntegrationTest {
         registry.add("medhead.recommendation-service.reservation.publish-timeout", () -> "5s");
     }
 
-    /** Adresse du conteneur OSRM. */
+    /** Adresse du conteneur OSRM partagé. */
     public static String osrmUrl() {
-        return "http://" + OSRM.getHost() + ":" + OSRM.getMappedPort(5000);
+        return Containers.osrmUrl(OSRM);
     }
 }

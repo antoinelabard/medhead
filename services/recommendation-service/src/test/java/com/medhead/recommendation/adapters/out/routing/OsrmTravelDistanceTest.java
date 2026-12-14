@@ -57,7 +57,8 @@ class OsrmTravelDistanceTest {
         });
         server.start();
         return new OsrmTravelDistance(new RoutingProperties(
-                URI.create("http://127.0.0.1:" + server.getAddress().getPort()), Duration.ofMillis(300), 5, 1.3));
+                URI.create("http://127.0.0.1:" + server.getAddress().getPort()), Duration.ofMillis(300), 5, 1.3,
+                Duration.ofSeconds(5)));
     }
 
     @Test
