@@ -20,7 +20,7 @@ class OsrmContainerTest extends IntegrationTest {
     @Test
     void roadDistancesAcrossTheThamesFromThamesmead() {
         OsrmTravelDistance adapter = new OsrmTravelDistance(new RoutingProperties(URI.create(osrmUrl()),
-                Duration.ofSeconds(5), 5, 1.3));
+                Duration.ofSeconds(5), 5, 1.3, Duration.ofSeconds(5)));
         GeoPoint thamesmead = new GeoPoint(51.5040, 0.1160);
         GeoPoint beckton = new GeoPoint(51.5160, 0.0700);
         GeoPoint plumstead = new GeoPoint(51.4890, 0.0590);

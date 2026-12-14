@@ -15,6 +15,9 @@ Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiée
 - entry: « Épingler la version du frontend BuildKit … » (source : story 1.4)
   resolution: traité — `# syntax=docker/dockerfile:1.29.0` dans les quatre Dockerfile, version résolue par BuildKit.
   resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-socle-plateforme/tickets/story-refactor-sweep-plan.md`
+- entry: « Préchauffer le client OSRM avant que recommendation-service se déclare prêt … » (source : story 2.2)
+  resolution: traité par la story 2.7 — `OsrmWarmUp` appelle OSRM hors disjoncteur jusqu'à deux réponses dans le délai (5 s au plus) avant la readiness ; `ResilienceTest` vérifie la première recommandation par la route avec le délai réel de 80 ms.
+  resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-l-api-repond-dans-le-delai-quand-osrm-ou-kafka-est-coupe-plan.md`
 
 - source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-post-api-v1-recommendations-renvoie-fred-brooks-a-partir-des-plan.md`
   summary: `POST /api/v1/recommendations` depuis la copie locale alimentée par Kafka, avec le scénario Cucumber Fred Brooks.
@@ -39,3 +42,7 @@ Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiée
 - source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-chaque-recommandation-publie-sa-demande-de-reservation-de-li-plan.md`
   summary: La première demande de réservation après un démarrage dépasse les 50 ms et répond `not-requested` alors que l'événement est livré ; préchauffer aussi le chemin d'envoi (story 7, avec le préchauffage OSRM).
   evidence: PoC du 2026-12-07 : première recommandation `not-requested` (TimeoutException, 0,41 s de réponse, OSRM froid compris) mais son événement est bien dans le topic ; les suivantes `requested` en 28 à 77 ms. Le préchauffage des métadonnées et l'identifiant de producteur étaient déjà en place (journaux) : reste le premier envoi à froid. Compromis d'AD-5 (la confirmation fait foi), mais réponse trompeuse à chaque redémarrage.
+
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/tickets/story-l-api-repond-dans-le-delai-quand-osrm-ou-kafka-est-coupe-plan.md`
+  summary: Le premier envoi Kafka après un démarrage de recommendation-service répond encore parfois `not-requested` (envoi à froid au-delà de 50 ms) ; à traiter avec la mesure de charge (epic tenue en charge), sans message factice sur le topic des demandes.
+  evidence: PoC du 2026-12-14, quatre redémarrages : première recommandation `not-requested` une fois (0,61 s de réponse), `requested` les trois autres ; le préchauffage des métadonnées (`partitionsFor`) ne couvre pas la première connexion au broker leader ni le premier envoi. La story 2.7 interdit un message factice de préchauffage (plan, Never).
