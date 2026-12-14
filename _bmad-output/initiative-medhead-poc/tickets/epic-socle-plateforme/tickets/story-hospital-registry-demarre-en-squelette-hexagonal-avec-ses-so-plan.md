@@ -3,7 +3,7 @@ title: 'hospital-registry démarre en squelette hexagonal avec ses sondes'
 type: feature
 ticket: '3'
 created: '2026-11-30'
-status: built
+status: done
 baseline_revision: '5dcd4b5ad209c225f8fad5e9e19bd9f9d01d12db'
 route: full
 route_source: auto

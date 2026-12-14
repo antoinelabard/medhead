@@ -3,7 +3,7 @@ title: 'La liste des spécialités NHS s''affiche dans la page via edge en HTTPS
 type: feature
 ticket: '1'
 created: '2026-11-24'
-status: built
+status: done
 baseline_revision: 'f55999234b73f7bc078721a06522bff3ec8d8aa4'
 route: full
 route_source: auto
