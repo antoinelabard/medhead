@@ -3,14 +3,14 @@ title: "Les coordonnées sont validées ou prises par la géolocalisation du nav
 type: feature
 ticket: '4'
 created: '2026-12-15'
-status: ready-for-dev
-baseline_revision: ''
+status: built
+baseline_revision: '9e75678f7a4957ede952d845c36c54eaa89748ac'
 route: oneshot
 route_source: pinned
 risk: low
 review: quick
 review_source: pinned
-lenses_ran: []
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/epic-page-recherche.md'
@@ -62,10 +62,10 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] Validateurs et messages ; bouton inactif tant que la saisie est invalide.
-- [ ] Service de géolocalisation et bouton « Ma position ».
-- [ ] Tests Vitest : chaque ligne de la matrice, géolocalisation simulée.
-- [ ] Readme.
+- [x] Validateurs et messages ; bouton inactif tant que la saisie est invalide.
+- [x] Service de géolocalisation et bouton « Ma position ».
+- [x] Tests Vitest : chaque ligne de la matrice, géolocalisation simulée.
+- [x] Readme.
 
 **Acceptance Criteria:**
 - Given une latitude `91`, when on regarde le formulaire, then le message de bornes s'affiche et aucune requête `/api/v1/recommendations` ne part.
@@ -73,9 +73,33 @@ context:
 
 ## Spec Change Log
 
+## Implementation Notes
+
+- `browser-position.ts` : service injectable autour de `navigator.geolocation` (sans haute précision, 10 s, `maximumAge: 0`), échecs traduits en `denied`, `unavailable`, `timeout`, `unsupported`.
+- `recommendation-search.ts` : `parseCoordinate` (requis, nombre décimal point ou virgule, bornes) ; champs passés en `type="text"` `inputmode="decimal"` (un champ `number` rend la virgule illisible) ; message par champ dès qu'il est saisi ou quitté, `aria-invalid` ; « Rechercher » inactif tant que la saisie est invalide, garde aussi dans `search()` (touche Entrée).
+- Ajout hors matrice : la spécialité est aussi requise (bouton inactif, message « spécialité requise » quand les coordonnées sont valides) — l'intent dit « tant que la saisie est invalide ».
+- Vérifié sur la PoC dans Chromium (Playwright 1.66.0) : permission accordée → `51.4990` / `-0.1186`, aucun appel ; refusée → message de refus ; `91` → message de bornes, bouton inactif. E2E local 4/4.
+
 ## Verification
 
 **Commands:**
 - `cd frontend && npm run test:ci` -- expected: tests verts
 - PoC : « Ma position » dans un navigateur réel (permission accordée puis refusée) -- expected: champs remplis, puis message de refus
 - PR : `gh pr checks` -- expected: tous verts, dont « Tests E2E »
+
+## Review Triage Log
+
+### 2026-12-15 — Review pass
+- verdicts: 3 findings — high 0, medium 0, low 3, false 0, maybe-false 0
+- findings:
+  - `[low]` `[patch]` Message de géolocalisation peut-être non annoncé (région live insérée déjà remplie) — région `role="status"` toujours présente, seul son texte change.
+  - `[low]` `[patch]` Traduction des erreurs du navigateur et délai de 10 s non testés — `browser-position.spec.ts` (options, codes 1/2/3, navigateur sans géolocalisation) ; assertion de stockage sans valeur de preuve retirée.
+  - `[low]` `[patch]` Bouton inactif sans raison quand la spécialité manque — message « spécialité requise ».
+
+## Auto Run Result
+
+- **Changement** : coordonnées validées avant l'appel, messages par champ ; bouton « Ma position » (géolocalisation au clic, 4 décimales, pas de recherche automatique, échecs signalés).
+- **Fichiers** : `frontend/src/app/recommendation/browser-position.ts` et son test ; `recommendation-search.ts` et son test ; `readme.md`.
+- **Revue** : 3 correctifs low, rien de différé ni rejeté. Revue de suivi : non.
+- **Vérification** : `npm run test:ci` 58 tests, `npm run build` OK, E2E local 4/4, géolocalisation accordée et refusée dans un vrai navigateur.
+- **Risques résiduels** : aucun connu.

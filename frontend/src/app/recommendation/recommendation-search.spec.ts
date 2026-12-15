@@ -7,7 +7,8 @@ import {
   RecommendationReservationEnum,
   Specialty,
 } from '../api/generated';
-import { formatKilometers, RecommendationSearch } from './recommendation-search';
+import { BrowserPosition, Coordinates, PositionFailure } from './browser-position';
+import { formatKilometers, parseCoordinate, RecommendationSearch } from './recommendation-search';
 
 const SPECIALTIES: Specialty[] = [
   { code: 'cardiology', group: 'Médecine générale', label: 'Cardiologie' },
@@ -64,6 +65,8 @@ describe('RecommendationSearch', () => {
   }
 
   async function search() {
+    // Le bouton ne s'active qu'une fois la saisie valide rendue.
+    await fixture.whenStable();
     element.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     await fixture.whenStable();
   }
@@ -139,7 +142,7 @@ describe('RecommendationSearch', () => {
     await search();
 
     expect(element.querySelector('section')).toBeNull();
-    expect(element.querySelector('[role="status"]')?.textContent?.trim()).toBe(
+    expect(element.querySelector('p[role="status"]')?.textContent?.trim()).toBe(
       'Recherche en cours…',
     );
     expect(element.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
@@ -199,5 +202,180 @@ describe('formatKilometers', () => {
     expect(formatKilometers(1234)).toBe('1,2 km');
     expect(formatKilometers(1250)).toBe('1,3 km');
     expect(formatKilometers(800)).toBe('0,8 km');
+  });
+});
+
+describe('parseCoordinate', () => {
+  it.each([
+    ['', 'latitude', 'latitude requise'],
+    ['  ', 'longitude', 'longitude requise'],
+    ['91', 'latitude', 'latitude entre -90 et 90'],
+    ['-90.5', 'latitude', 'latitude entre -90 et 90'],
+    ['180.01', 'longitude', 'longitude entre -180 et 180'],
+    ['abc', 'latitude', 'nombre décimal attendu'],
+    ['1e2', 'latitude', 'nombre décimal attendu'],
+    ['51.4.9', 'latitude', 'nombre décimal attendu'],
+  ] as const)('refuse « %s » en %s : %s', (raw, axis, error) => {
+    expect(parseCoordinate(raw, axis)).toEqual({ error });
+  });
+
+  it.each([
+    ['51,499', 'latitude', 51.499],
+    ['51.499', 'latitude', 51.499],
+    ['-0,1190', 'longitude', -0.119],
+    ['90', 'latitude', 90],
+    ['-180', 'longitude', -180],
+  ] as const)('accepte « %s » en %s', (raw, axis, value) => {
+    expect(parseCoordinate(raw, axis)).toEqual({ value });
+  });
+});
+
+describe('RecommendationSearch, saisie et géolocalisation', () => {
+  let http: HttpTestingController;
+  let fixture: ComponentFixture<RecommendationSearch>;
+  let element: HTMLElement;
+  let position: { available: boolean; locate: () => Promise<Coordinates> };
+
+  async function create() {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideApi(''),
+        { provide: BrowserPosition, useValue: position },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(RecommendationSearch);
+    fixture.detectChanges();
+    http.expectOne({ method: 'GET', url: '/api/v1/specialties' }).flush(SPECIALTIES);
+    await fixture.whenStable();
+    element = fixture.nativeElement;
+  }
+
+  beforeEach(() => {
+    position = { available: true, locate: () => Promise.reject('unavailable') };
+  });
+
+  afterEach(() => http.verify());
+
+  async function type(id: 'latitude' | 'longitude', value: string) {
+    const input = element.querySelector<HTMLInputElement>(`input#${id}`)!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('blur'));
+    await fixture.whenStable();
+  }
+
+  async function chooseCardiology() {
+    const select = element.querySelector<HTMLSelectElement>('select#specialty')!;
+    select.value = 'cardiology';
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+  }
+
+  const submit = () => element.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  const locateButton = () =>
+    Array.from(element.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Ma position',
+    )!;
+  const errorOf = (id: string) => element.querySelector(`#${id}-error`)?.textContent?.trim();
+
+  it.each([
+    ['', 'latitude requise'],
+    ['91', 'latitude entre -90 et 90'],
+    ['abc', 'nombre décimal attendu'],
+  ])('latitude « %s » : « %s », bouton inactif, aucun appel', async (latitude, message) => {
+    await create();
+    await chooseCardiology();
+    await type('longitude', '-0.1190');
+    await type('latitude', latitude);
+
+    expect(errorOf('latitude')).toBe(message);
+    expect(element.querySelector('#latitude')?.getAttribute('aria-invalid')).toBe('true');
+    expect(submit().disabled).toBe(true);
+    element.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    http.expectNone('/api/v1/recommendations');
+  });
+
+  it("n'affiche aucun message avant que le champ soit saisi", async () => {
+    await create();
+    expect(errorOf('latitude')).toBeUndefined();
+    expect(submit().disabled).toBe(true);
+  });
+
+  it('reste inactif sans spécialité choisie', async () => {
+    await create();
+    await type('latitude', '51.4990');
+    await type('longitude', '-0.1190');
+    expect(submit().disabled).toBe(true);
+    expect(element.textContent).toContain('spécialité requise');
+  });
+
+  it('accepte la virgule décimale et envoie le nombre', async () => {
+    await create();
+    await chooseCardiology();
+    await type('latitude', '51,499');
+    await type('longitude', '-0,119');
+    expect(errorOf('latitude')).toBeUndefined();
+    submit().click();
+    await fixture.whenStable();
+    const request = http.expectOne('/api/v1/recommendations');
+    expect(request.request.body).toEqual({
+      specialty: 'cardiology',
+      latitude: 51.499,
+      longitude: -0.119,
+    });
+    request.flush(FRED_BROOKS);
+  });
+
+  it('remplit les champs à 4 décimales avec « Ma position », sans lancer la recherche', async () => {
+    position.locate = () => Promise.resolve({ latitude: 51.49903, longitude: -0.11861 });
+    await create();
+    locateButton().click();
+    await fixture.whenStable();
+
+    expect(element.querySelector<HTMLInputElement>('#latitude')!.value).toBe('51.4990');
+    expect(element.querySelector<HTMLInputElement>('#longitude')!.value).toBe('-0.1186');
+    http.expectNone('/api/v1/recommendations');
+  });
+
+  it.each([
+    ['denied', 'Géolocalisation refusée, saisissez les coordonnées.'],
+    ['unavailable', 'Position indisponible, saisissez les coordonnées.'],
+    ['timeout', 'Position non obtenue dans les 10 secondes, saisissez les coordonnées.'],
+  ] as [PositionFailure, string][])(
+    'signale l’échec « %s » et laisse la saisie manuelle',
+    async (failure, message) => {
+      position.locate = () => Promise.reject(failure);
+      await create();
+      locateButton().click();
+      await fixture.whenStable();
+
+      expect(element.textContent).toContain(message);
+      expect(element.querySelector<HTMLInputElement>('#latitude')!.disabled).toBe(false);
+      await chooseCardiology();
+      await type('latitude', '51.4990');
+      await type('longitude', '-0.1190');
+      expect(submit().disabled).toBe(false);
+    },
+  );
+
+  it('désactive « Ma position » et explique pourquoi sans géolocalisation dans le navigateur', async () => {
+    position.available = false;
+    await create();
+    expect(locateButton().disabled).toBe(true);
+    expect(element.textContent).toContain('Géolocalisation non prise en charge par ce navigateur');
+  });
+
+  it('ne demande jamais la position au chargement', async () => {
+    let calls = 0;
+    position.locate = () => {
+      calls++;
+      return Promise.reject('unavailable');
+    };
+    await create();
+    expect(calls).toBe(0);
   });
 });
