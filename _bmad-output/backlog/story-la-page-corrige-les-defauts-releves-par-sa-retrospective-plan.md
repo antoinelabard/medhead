@@ -3,7 +3,7 @@ title: 'Les rapports E2E publiés disent qu''ils peuvent contenir le mot de pass
 type: chore
 ticket: '3'
 created: '2026-12-15'
-status: built
+status: done
 baseline_revision: 'bb89e2c8715f5e4dd7f09d8d2c761da6f69d0750'
 route: oneshot
 route_source: auto
