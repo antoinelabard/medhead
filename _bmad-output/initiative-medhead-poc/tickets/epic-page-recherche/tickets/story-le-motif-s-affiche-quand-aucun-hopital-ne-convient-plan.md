@@ -3,7 +3,7 @@ title: "Le motif s'affiche quand aucun hôpital ne convient"
 type: feature
 ticket: '3'
 created: '2026-12-15'
-status: built
+status: done
 baseline_revision: 'b0d041d178498dffdfaccf62fde599341d483e11'
 route: full
 route_source: pinned

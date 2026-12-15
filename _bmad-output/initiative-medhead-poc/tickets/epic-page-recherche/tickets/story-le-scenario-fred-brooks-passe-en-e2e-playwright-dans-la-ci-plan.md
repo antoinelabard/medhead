@@ -3,7 +3,7 @@ title: "Le scénario Fred Brooks passe en E2E Playwright dans la CI"
 type: feature
 ticket: '2'
 created: '2026-12-15'
-status: built
+status: done
 baseline_revision: '8326cb2e8a500ade1659d44e75e1d6e28f2d84d8'
 route: full
 route_source: pinned

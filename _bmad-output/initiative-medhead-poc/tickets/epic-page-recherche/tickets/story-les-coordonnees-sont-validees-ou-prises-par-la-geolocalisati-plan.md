@@ -3,7 +3,7 @@ title: "Les coordonnées sont validées ou prises par la géolocalisation du nav
 type: feature
 ticket: '4'
 created: '2026-12-15'
-status: built
+status: done
 baseline_revision: '9e75678f7a4957ede952d845c36c54eaa89748ac'
 route: oneshot
 route_source: pinned

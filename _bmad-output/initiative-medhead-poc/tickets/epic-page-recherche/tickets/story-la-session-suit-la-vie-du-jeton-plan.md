@@ -3,7 +3,7 @@ title: "La session suit la vie du jeton"
 type: feature
 ticket: '5'
 created: '2026-12-15'
-status: built
+status: done
 baseline_revision: '823f12e8c2bd90f480676bc69cc6b6309b914d69'
 route: full
 route_source: pinned
