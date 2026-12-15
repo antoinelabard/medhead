@@ -1,0 +1,12 @@
+{
+  "name": "medhead-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Parcours de bout en bout de la PoC MedHead (AD-17), contre la pile Compose servie par edge.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}

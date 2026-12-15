@@ -3,6 +3,7 @@
 **/dist/
 **/.angular/
 **/test-results/
+tests/e2e/
 frontend/src/app/api/generated/
 .env
 .git/
