@@ -164,10 +164,21 @@ Une PR vers `develop` (ou `main` pour une release ou un hotfix) ne peut être fu
 Le ruleset versionné `.github/rulesets/gitflow.json` impose sur les deux branches :
 
 - PR obligatoire, aucun push direct ;
-- checks requis : `Tests Java`, `Tests Angular`, `Image frontend`, `Image recommendation-service`, `Image hospital-registry`, `Image kafka-init` ;
+- checks requis, sur une branche à jour avec sa cible : `Tests Java`, `Tests Angular`, `Image frontend`, `Image recommendation-service`, `Image hospital-registry`, `Image kafka-init` ;
 - ni push forcé ni suppression, aucun contournement (administrateurs compris).
 
-Un administrateur l'applique ou le met à jour avec `.github/rulesets/apply.sh` (prérequis : `gh` authentifié et `jq`). Le script envoie le `gitflow.json` de la branche courante : le lancer depuis une branche à jour, sinon il retire les checks ajoutés depuis. Un nouveau job requis s'ajoute dans le même changement que le job lui-même.
+Un administrateur l'applique ou le met à jour avec `.github/rulesets/apply.sh`, qui active aussi l'auto-merge du dépôt (prérequis : `gh` authentifié et `jq`). Le script envoie le `gitflow.json` de la branche courante : le lancer depuis une branche à jour, sinon il retire les checks ajoutés depuis. Un nouveau job requis s'ajoute dans le même changement que le job lui-même.
+
+### Construction d'un epic par l'agent
+
+Depuis l'epic « page de recherche », la validation humaine se fait par epic, pas par PR :
+
+1. Les plans de toutes les stories (sauf le refactor sweep, planifié à son démarrage) arrivent dans une seule PR, relue, corrigée et fusionnée par un humain. Le bloc « Intent » de chaque plan ne change plus sans lui.
+2. L'agent construit les stories à la chaîne : branche depuis `develop`, code, vérifications du plan, revue (approfondie pour les stories à risque `high`, rapide sinon), tri des constats, PR, puis `gh pr merge --auto` : GitHub ne fusionne qu'une fois les checks requis verts sur une branche à jour. L'agent contrôle ensuite l'exécution CI de `develop` avant la story suivante.
+3. L'agent s'arrête sans fusionner, et demande, quand un constat sérieux de revue reste non corrigé, qu'un test échoue sans cause comprise, que le changement touche la sécurité, les secrets, le ruleset ou les workflows de publication, ou que le périmètre ou l'Intent d'un plan ne tient plus. Il ne relance un job qu'une fois, après lecture de son journal, pour une cause d'infrastructure.
+4. Un point d'étape humain peut être fixé en milieu d'epic ; en fin d'epic, refactor sweep puis rétrospective, dont l'humain rend le verdict.
+
+`main` reste fusionnée par un humain (releases et hotfixes).
 
 ### Release et hotfix
 

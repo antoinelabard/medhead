@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Crée ou met à jour le ruleset Gitflow (main et develop : PR obligatoire, CI verte requise,
-# ni push forcé ni suppression, aucun contournement) à partir de gitflow.json.
+# Crée ou met à jour le ruleset Gitflow (main et develop : PR obligatoire, CI verte requise sur une branche
+# à jour, ni push forcé ni suppression, aucun contournement) à partir de gitflow.json, et active l'auto-merge
+# du dépôt : une PR programmée par « gh pr merge --auto » n'est fusionnée qu'une fois les checks requis verts.
 # Prérequis : gh authentifié avec les droits d'administration du dépôt, et jq.
 # Usage : .github/rulesets/apply.sh [owner/repo]   (défaut : dépôt du répertoire courant)
 set -euo pipefail
@@ -16,6 +17,8 @@ if [[ -n "${existing_id}" ]]; then
 else
   gh api --method POST "repos/${repo}/rulesets" --input "${ruleset_file}" --jq '"Ruleset créé : \(.name) (#\(.id))"'
 fi
+
+gh api --method PATCH "repos/${repo}" -F allow_auto_merge=true --jq '"Auto-merge : \(.allow_auto_merge)"'
 
 echo "Règles actives sur develop :"
 gh api "repos/${repo}/rules/branches/develop" --jq '.[].type'
