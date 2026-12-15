@@ -9,7 +9,7 @@ import {
 } from '../api/generated';
 import { Session, sessionInterceptor } from '../session/session';
 import { BrowserPosition, Coordinates, PositionFailure } from './browser-position';
-import { formatKilometers, parseCoordinate, RecommendationSearch } from './recommendation-search';
+import { formatKilometers, RecommendationSearch } from './recommendation-search';
 
 const SPECIALTIES: Specialty[] = [
   { code: 'cardiology', group: 'Médecine générale', label: 'Cardiologie' },
@@ -375,31 +375,6 @@ describe('formatKilometers', () => {
     expect(formatKilometers(1234)).toBe('1,2 km');
     expect(formatKilometers(1250)).toBe('1,3 km');
     expect(formatKilometers(800)).toBe('0,8 km');
-  });
-});
-
-describe('parseCoordinate', () => {
-  it.each([
-    ['', 'latitude', 'latitude requise'],
-    ['  ', 'longitude', 'longitude requise'],
-    ['91', 'latitude', 'latitude entre -90 et 90'],
-    ['-90.5', 'latitude', 'latitude entre -90 et 90'],
-    ['180.01', 'longitude', 'longitude entre -180 et 180'],
-    ['abc', 'latitude', 'nombre décimal attendu'],
-    ['1e2', 'latitude', 'nombre décimal attendu'],
-    ['51.4.9', 'latitude', 'nombre décimal attendu'],
-  ] as const)('refuse « %s » en %s : %s', (raw, axis, error) => {
-    expect(parseCoordinate(raw, axis)).toEqual({ error });
-  });
-
-  it.each([
-    ['51,499', 'latitude', 51.499],
-    ['51.499', 'latitude', 51.499],
-    ['-0,1190', 'longitude', -0.119],
-    ['90', 'latitude', 90],
-    ['-180', 'longitude', -180],
-  ] as const)('accepte « %s » en %s', (raw, axis, value) => {
-    expect(parseCoordinate(raw, axis)).toEqual({ value });
   });
 });
 

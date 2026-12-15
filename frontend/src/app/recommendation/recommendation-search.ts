@@ -3,6 +3,7 @@ import { Subscription } from 'rxjs';
 import { Recommendation, RecommendationsService } from '../api/generated';
 import { SpecialtyList } from '../specialties/specialty-list';
 import { BrowserPosition, PositionFailure } from './browser-position';
+import { Axis, parseCoordinate } from './coordinates';
 import { describeFailure, UNAVAILABLE_MESSAGE } from './search-failure';
 
 type State =
@@ -16,33 +17,6 @@ const KILOMETERS = new Intl.NumberFormat('fr-FR', {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 });
-
-type Axis = 'latitude' | 'longitude';
-
-const LIMITS: Record<Axis, number> = { latitude: 90, longitude: 180 };
-
-/** Nombre décimal, point ou virgule comme séparateur, signe facultatif. */
-const DECIMAL = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/;
-
-/** Coordonnée saisie : sa valeur, ou la raison de son refus (affichée sous le champ). */
-export function parseCoordinate(
-  raw: string,
-  axis: Axis,
-): { readonly value: number } | { readonly error: string } {
-  const text = raw.trim();
-  if (text === '') {
-    return { error: `${axis} requise` };
-  }
-  if (!DECIMAL.test(text)) {
-    return { error: 'nombre décimal attendu' };
-  }
-  const value = Number(text.replace(',', '.'));
-  const limit = LIMITS[axis];
-  if (value < -limit || value > limit) {
-    return { error: `${axis} entre -${limit} et ${limit}` };
-  }
-  return { value };
-}
 
 const POSITION_FAILURES: Record<PositionFailure, string> = {
   denied: 'Géolocalisation refusée, saisissez les coordonnées.',
