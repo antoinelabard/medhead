@@ -10,6 +10,7 @@ companions:
 after: []
 refined: true
 risk: medium
+status: done
 ---
 
 # Une page Angular obtient la recommandation et l'affiche
@@ -58,3 +59,4 @@ Un utilisateur obtient la recommandation depuis son navigateur sans connaître l
 - Decision: 2026-12-15 — données E2E : pile neuve en CI ; aucun test ne suppose un nombre de lits précis.
 - Decision: 2026-12-15 — tests E2E dans `tests/e2e/` (graine structurelle de l'architecture).
 - Decision: 2026-12-15 — 6 stories approuvées ; traceur = story 1 (Fred Brooks depuis la page connectée), puis story 2 (E2E en CI), la moins certaine ; 4 et 5 parallèles à 2 après 1 ; refactor sweep en clôture.
+- Decision: 2026-12-15 — epic close à la demande de l'utilisateur : rétrospective acceptée avec points ouverts (epic-page-recherche-retrospective.md, PR #40) ; stories 3.1 à 3.6 à done. Restent suivis hors de cet epic : les 10 actions de la rétrospective (mot de passe E2E dans les traces publiées, résultat périmé, 403, câblage de l'intercepteur de session, règles de méthode), la publication des images sans attendre les E2E (deferred-work.md) et les reports de la rétrospective précédente.

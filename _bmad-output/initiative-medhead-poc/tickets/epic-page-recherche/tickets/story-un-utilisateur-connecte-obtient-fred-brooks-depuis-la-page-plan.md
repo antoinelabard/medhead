@@ -3,7 +3,7 @@ title: "Un utilisateur connecté obtient Fred Brooks depuis la page"
 type: feature
 ticket: '1'
 created: '2026-12-15'
-status: built
+status: done
 baseline_revision: 'cdd90baef31a934f4dd94418b5c5324cef2f5c9e'
 route: full
 route_source: pinned
