@@ -1,0 +1,68 @@
+# Stories de epic-page-recherche, dans l'ordre de construction.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Un utilisateur connecté obtient Fred Brooks depuis la page"
+description = "Parcours traceur : connexion Keycloak par angular-auth-oidc-client (client medhead-frontend, Authorization Code + PKCE, retour sur la page), intercepteur ajoutant le jeton aux appels /api/ ; formulaire spécialité (liste existante) et latitude/longitude saisies ; appel POST /api/v1/recommendations par le client généré ; résultat affiché (nom, distance, lits disponibles, mention d'estimation à vol d'oiseau si degraded). Aucune coordonnée ni recommandation conservée dans le navigateur. Tests Vitest ; section du readme de l'epic."
+verify = "Sur https://localhost, après connexion de l'utilisateur dispatcher, cardiologie et les coordonnées près de Fred Brooks affichent Hôpital Fred Brooks ; les tests Vitest sont verts en CI."
+covers = ["R1", "R3", "R4"]
+after = ["2.11"]
+hitl = false
+risk = "high"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Le scénario Fred Brooks passe en E2E Playwright dans la CI"
+description = "tests/e2e/ avec Playwright épinglé (version vérifiée sur sa page de releases) ; job CI qui démarre la pile Compose neuve (secrets générés pour l'exécution), attend la santé, lance le scénario Fred Brooks par la vraie page de connexion et publie le rapport ; test de fumée de la rétrospective du socle : seul edge publie un port, /actuator en 404 via edge ; check E2E ajouté à gitflow.json, appliqué par l'utilisateur avec apply.sh ; readme (lancer les E2E en local)."
+verify = "Le job E2E est vert sur la PR, rapport Playwright publié ; un test cassé le rend rouge ; le ruleset exige le check E2E."
+covers = ["R4"]
+after = [1]
+hitl = true
+risk = "high"
+notes = ["hitl : l'utilisateur applique le ruleset (.github/rulesets/apply.sh), comme pour la story 1.6."]
+
+[[entry]]
+id = 3
+type = "story"
+title = "Le motif s'affiche quand aucun hôpital ne convient"
+description = "Affichage des Problem Details : no-hospital-available avec son motif, location-out-of-area, unknown-specialty ; 401 renvoie vers la connexion ; API indisponible ou réseau en échec donne un message explicite ; aucun résultat précédent laissé à l'écran. Tests Vitest par cas ; scénario E2E « aucun hôpital » ajouté."
+verify = "Une spécialité sans hôpital disponible affiche le motif renvoyé par l'API, en test Vitest et en scénario E2E vert en CI."
+covers = ["R2", "R4"]
+after = [2]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Les coordonnées sont validées ou prises par la géolocalisation du navigateur"
+description = "Validation de la saisie avant appel (champs requis, latitude -90..90, longitude -180..180, format décimal) ; bouton de géolocalisation du navigateur remplissant les champs ; refus de permission, position indisponible et délai dépassé signalés sans bloquer la saisie manuelle. Tests Vitest avec géolocalisation simulée."
+verify = "Une latitude hors bornes est signalée sans appel à l'API ; la géolocalisation simulée remplit les champs, son refus affiche un message ; tests Vitest verts en CI."
+covers = ["R1", "R2", "R4"]
+after = [1]
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 5
+type = "story"
+title = "La session suit la vie du jeton"
+description = "Déconnexion (fin de session Keycloak et retour sur la page) ; renouvellement silencieux du jeton avant expiration ; jeton expiré ou refusé renvoie vers la connexion puis sur la page ; nom de l'utilisateur affiché. Tests Vitest de la configuration et de l'intercepteur."
+verify = "Après déconnexion, la page redemande la connexion ; un jeton expiré renvoie vers la connexion puis sur la page ; tests Vitest verts en CI."
+covers = ["R3", "R4"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Refactor sweep"
+description = "Nettoyage seulement, périmètre fixé au démarrage depuis les plans et les éléments différés des stories 1 à 5 ; une portée repoussée d'une autre story devient une nouvelle story."
+verify = "Les éléments différés retenus sont traités ou consignés ; CI verte."
+covers = []
+after = [1, 2, 3, 4, 5]
+hitl = false
+risk = "low"
