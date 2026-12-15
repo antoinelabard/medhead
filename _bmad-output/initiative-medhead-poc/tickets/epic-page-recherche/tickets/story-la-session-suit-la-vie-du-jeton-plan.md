@@ -3,15 +3,16 @@ title: "La session suit la vie du jeton"
 type: feature
 ticket: '5'
 created: '2026-12-15'
-status: ready-for-dev
-baseline_revision: ''
+status: built
+baseline_revision: '823f12e8c2bd90f480676bc69cc6b6309b914d69'
 route: full
 route_source: pinned
 risk: medium
 review: quick
 review_source: pinned
-lenses_ran: []
+lenses_ran: [quick]
 review_loop_iteration: 0
+followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/epic-page-recherche.md'
   - '{project-root}/_bmad-output/initiative-medhead-plateforme/architecture-medhead-plateforme/architecture-medhead-plateforme.md'
@@ -64,12 +65,12 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] Renouvellement par jeton de rafraîchissement ; retour à la connexion quand il échoue.
-- [ ] En-tête : nom de l'utilisateur, « Se déconnecter » ; déconnexion Keycloak et retour sur la page.
-- [ ] Retour de connexion en erreur sans boucle.
-- [ ] Tests Vitest : configuration, en-tête, déconnexion, 401, retour en erreur.
-- [ ] Scénario E2E de déconnexion ajouté au job de la story 2.
-- [ ] Readme.
+- [x] Renouvellement par jeton de rafraîchissement ; retour à la connexion quand il échoue.
+- [x] En-tête : nom de l'utilisateur, « Se déconnecter » ; déconnexion Keycloak et retour sur la page.
+- [x] Retour de connexion en erreur sans boucle.
+- [x] Tests Vitest : configuration, en-tête, déconnexion, 401, retour en erreur.
+- [x] Scénario E2E de déconnexion ajouté au job de la story 2.
+- [x] Readme.
 
 **Acceptance Criteria:**
 - Given `dispatcher` connecté, when il clique « Se déconnecter », then la page redemande la connexion, en scénario E2E vert en CI.
@@ -77,9 +78,34 @@ context:
 
 ## Spec Change Log
 
+## Implementation Notes
+
+- Implémenté par un sous-agent depuis le plan ; correctifs de revue appliqués dans la session principale.
+- `frontend/src/app/session/session.ts` : un seul service pour la vie de la session — démarrage (`checkAuth`), retour de connexion en erreur, périmé ou rejoué → « Connexion impossible » + « Réessayer », paramètres retirés de l'URL (pas de rejeu au rechargement) ; Keycloak injoignable (`ConfigLoadingFailed`) → même message (report de la 3.1, défaut réel : la page restait sur « Connexion… ») ; session perdue (renouvellement refusé ou en échec, 401 sur `/api/`) → session locale et formulaire effacés, reconnexion ; garde anti-boucle `medhead.reconnecting` en `sessionStorage` (aucune donnée) ; déconnexion Keycloak et retour sur la page ; nom affiché.
+- `app.config.ts` : `silentRenew` + `useRefreshToken`, renouvellement 30 s avant expiration, sans iframe ; intercepteur 401 limité à `/api/`. Realm inchangé (jetons de rafraîchissement actifs par défaut).
+- E2E : `tests/e2e/login.ts` (connexion partagée), `logout.spec.ts` (nom affiché, déconnexion, connexion redemandée, plus de jeton, page vide après reconnexion).
+- PoC : attente réelle de 320 s puis recherche → appel `refresh_token`, jeton changé, Fred Brooks trouvé ; `error=` et `code`/`state` rejoué → message, URL nettoyée, pas de boucle ; découverte Keycloak bloquée → message en 0,5 s ; 401 forcé → reconnexion sans mot de passe et page vide, 401 persistant → « Connexion impossible ».
+- Report de la 3.1 « retour de connexion rejoué au rechargement » : vérifié réel et corrigé (URL nettoyée).
+
 ## Verification
 
 **Commands:**
 - `cd frontend && npm run test:ci` -- expected: tests verts
 - PoC : connexion, attente au-delà de la durée du jeton d'accès, recherche -- expected: recherche réussie (renouvellement) ; déconnexion -- expected: connexion redemandée
 - PR : `gh pr checks` -- expected: tous verts, dont « Tests E2E »
+
+## Review Triage Log
+
+### 2026-12-15 — Review pass
+- verdicts: 2 findings — high 0, medium 1, low 1, false 0, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` Renouvellement en échec réseau : la bibliothèque ne réessaie plus et la page reste « connectée » jusqu'au prochain 401 (saisie perdue) — abonnement à `SilentRenewFailed` → `lost()` (sans effet si la session est déjà perdue) ; test ajouté.
+  - `[low]` `[patch]` Test « 401 sur une recherche » qui répond en fait au chargement des spécialités — renommé « 401 de l'API » (le cas POST est couvert par `session.spec.ts`).
+
+## Auto Run Result
+
+- **Changement** : la session suit la vie du jeton (renouvellement par jeton de rafraîchissement, reconnexion sur session perdue, en-tête nom + « Se déconnecter », retour de connexion en échec sans boucle, Keycloak injoignable signalé).
+- **Fichiers** : `frontend/src/app/session/` (service et tests), `app.config.ts`, `app.ts`, `app.css`, leurs tests ; `tests/e2e/login.ts`, `logout.spec.ts`, `fred-brooks.spec.ts` ; `readme.md`.
+- **Revue** : 2 correctifs (1 medium, 1 low), rien de différé ni rejeté. Revue de suivi : non.
+- **Vérification** : `npm run test:ci` 88 tests, build OK, E2E local 5/5 après reconstruction, vérifications PoC ci-dessus.
+- **Risques résiduels** : un renouvellement en échec coûte la saisie en cours (retour à la connexion, page vide, voulu par R3) ; la bibliothèque journalise une erreur non interceptée quand Keycloak est injoignable (la page la gère).
