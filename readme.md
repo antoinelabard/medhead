@@ -32,7 +32,7 @@ cp .env.example .env   # puis renseigner les trois secrets
 docker compose --profile app up -d --build --wait
 ```
 
-Ouvrir <https://localhost> et accepter le certificat auto-signé : la liste des spécialités NHS s'affiche, regroupée par groupe.
+Ouvrir <https://localhost> et accepter le certificat auto-signé : la page renvoie vers la connexion Keycloak ; se connecter avec `dispatcher` et le mot de passe choisi dans `.env` (voir [Page de recherche](#page-de-recherche)).
 
 Arrêter : `docker compose --profile app down` (ajouter `-v` pour effacer aussi les volumes : certificat, données Kafka et base PostgreSQL).
 
@@ -113,7 +113,7 @@ Développer sans Docker, dans deux terminaux ouverts à la racine du dépôt (ch
 cd frontend && npm start
 ```
 
-La page est alors sur <http://localhost:4200> ; les sondes du service sur <http://localhost:8081/actuator/health>.
+La page est alors sur <http://localhost:4200> ; les sondes du service sur <http://localhost:8081/actuator/health>. La page exige une connexion Keycloak servie par la même origine, que le serveur de développement ne relaie pas : la connexion n'aboutit pas sur ce port ; le parcours complet se vérifie sur la PoC démarrée par Compose.
 
 ## Intégration continue et images
 
@@ -276,7 +276,19 @@ Les tests d'intégration et les scénarios démarrent PostgreSQL, Kafka, OSRM et
 
 ### Page de recherche
 
-À compléter : page Angular qui obtient la recommandation et l'affiche.
+Livré :
+
+- connexion obligatoire (AD-10) : au démarrage, la page vérifie la session Keycloak (`angular-auth-oidc-client` 22.0.3, client public `medhead-frontend`, Authorization Code avec PKCE S256) ; sans session, elle renvoie vers la page de connexion du realm `medhead`, puis l'utilisateur revient sur la page. L'émetteur est déduit de l'origine de la page (`<origine>/auth/realms/medhead`) : la même image `frontend` vaut pour toute valeur de `MEDHEAD_PUBLIC_URL`, tant que la page est servie par `edge` ;
+- formulaire de recherche : spécialité (liste du référentiel, regroupée), latitude et longitude, bouton « Rechercher ». La page appelle `POST /api/v1/recommendations` par le client généré depuis le contrat, coordonnées dans le corps ;
+- résultat : nom de l'hôpital, distance en kilomètres arrondie au dixième, lits disponibles, la mention « distance estimée à vol d'oiseau » quand la réponse est `degraded`, et « aucune réservation de lit n'a pu être demandée » quand elle est `not-requested`. Tout échec (refus, erreur HTTP ou réseau, session expirée) affiche pour l'instant un seul message générique, sans résultat précédent.
+
+Parcours (PoC démarrée, voir [Démarrer la PoC](#démarrer-la-poc)) :
+
+1. ouvrir <https://localhost> (ou l'URL de `MEDHEAD_PUBLIC_URL`) ;
+2. se connecter avec `dispatcher` et le mot de passe `MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD` de `.env` ;
+3. choisir « Cardiologie », saisir `51.4990` et `-0.1190`, puis « Rechercher » : l'Hôpital Fred Brooks s'affiche avec sa distance et ses lits disponibles.
+
+Le jeton n'accompagne que les appels de la page vers `/api/` (intercepteur de la bibliothèque) ; il est gardé dans le `sessionStorage` de l'onglet, comme le prévoit la bibliothèque. Ni les coordonnées ni la recommandation ne sont écrites dans le stockage du navigateur, un cookie ou l'URL. Une session expirée (jeton de 5 min) donne le message générique : recharger la page reconnecte.
 
 ### Tenue en charge
 
