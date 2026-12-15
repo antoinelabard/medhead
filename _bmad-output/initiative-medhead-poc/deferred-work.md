@@ -20,6 +20,10 @@
   summary: Dans les builds Docker des services Java, la distribution Maven reste téléchargée depuis Maven Central seul (5 essais espacés) ; le repli sur le miroir Google n'existe que dans le job Tests Java.
   evidence: revue de la story backlog 1 ; `services/*/Dockerfile`, couche `./mvnw -q -v`. Piste : même repli que l'étape « Téléchargement de Maven » de `ci.yml` (`MVNW_REPOURL` vers le miroir après échec, puis renommage du dossier au nom haché de Maven Central).
 
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/tickets/story-le-scenario-fred-brooks-passe-en-e2e-playwright-dans-la-ci-plan.md`
+  summary: Les images sont publiées sur `develop` et `main` sans attendre le job Tests E2E (`images` dépend seulement des deux jobs de tests).
+  evidence: revue de la story 3.2 ; le merge est bloqué par la règle de branche tant que « Tests E2E » n'est pas vert, seul un échec E2E propre au commit de merge publierait quand même. Conditionner la publication aux E2E modifie le workflow de publication : décision de l'utilisateur.
+
 ## Traités
 
 Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiées).
@@ -88,3 +92,12 @@ Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiée
 - entry: « Dans les builds Docker des services Java, la distribution Maven reste téléchargée depuis Maven Central seul … » (source : story backlog 1)
   resolution: traité par la story backlog 2 — `.mvn/wrapper/download-maven.sh` (Maven Central puis le miroir officiel de Google, copie renommée sous le dossier attendu par `./mvnw`), appelé par le job Tests Java et la couche wrapper des deux Dockerfiles Java. Vérifié avec un faux Maven Central qui renvoie 429 à tout.
   resolved_by: `_bmad-output/backlog/story-maven-lui-meme-se-telecharge-malgre-les-refus-de-maven-central-plan.md`
+- entry: « Retour de connexion en échec : l'URL garde peut-être ?code=&state= … » (source : story 3.1, champ `deferred` du plan)
+  resolution: traité par la story 3.5 — défaut réel ; paramètres du retour retirés de l'URL, « Connexion impossible » et « Réessayer », sans rejeu au rechargement ni boucle.
+  resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/tickets/story-la-session-suit-la-vie-du-jeton-plan.md` ; constaté dans `_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/tickets/story-refactor-sweep-plan.md`
+- entry: « Keycloak injoignable au moment d'authorize() … » (source : story 3.1, champ `deferred` du plan)
+  resolution: traité par la story 3.5 — défaut réel (la page restait sur « Connexion… ») ; l'événement `ConfigLoadingFailed` affiche « Connexion impossible ».
+  resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/tickets/story-la-session-suit-la-vie-du-jeton-plan.md` ; constaté dans `_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/tickets/story-refactor-sweep-plan.md`
+- entry: « L'étape Cucumber « les hôpitaux du jeu » doit attendre l'application des versions … » (source : story 2.9, reportée par le refactor sweep de l'epic recommandation)
+  resolution: reporté à nouveau — les parcours E2E de l'epic page de recherche partent d'une pile neuve à chaque exécution et ne rechargent pas le jeu ; la suite Cucumber de recommendation-service ne tourne toujours pas avec le registre. À reprendre si cette suite est branchée sur le registre.
+  resolved_by: `_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/tickets/story-refactor-sweep-plan.md`

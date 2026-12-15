@@ -129,9 +129,11 @@ MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD=<mot de passe de .env> npx playwright test
 | Scénario | Vérifie |
 | --- | --- |
 | `fred-brooks.spec.ts` | connexion de `dispatcher` par la page Keycloak, cardiologie à `51.4990, -0.1190` : « Hôpital Fred Brooks » affiché avec distance et lits (aucun nombre supposé), et rien de l'urgence dans l'URL, le stockage ou les cookies |
+| `logout.spec.ts` | nom de l'utilisateur dans l'en-tête, « Se déconnecter » : connexion redemandée, plus de jeton, page vide après reconnexion |
+| `no-hospital.spec.ts` | `vascular-surgery` à `51.4990, -0.1190` : « Aucun hôpital disponible » et son motif, aucun résultat |
 | `smoke.spec.ts` | `/actuator`, `/actuator/health` et la console d'administration Keycloak `/auth/admin/` répondent 404 via `edge` |
 
-L'URL visée est `MEDHEAD_PUBLIC_URL` (défaut <https://localhost>) ; le certificat auto-signé n'est accepté que par Playwright. Un test rouge n'est jamais relancé (`retries: 0`). Rapport HTML dans `tests/e2e/playwright-report/` (`npx playwright show-report`), avec capture d'écran et trace des échecs ; rapport JUnit dans `tests/e2e/results/`.
+L'URL visée est `MEDHEAD_PUBLIC_URL` (défaut <https://localhost>) ; le certificat auto-signé n'est accepté que par Playwright. Un test rouge n'est jamais relancé (`retries: 0`). Chaque recherche réussie réserve un lit : des exécutions répétées sur une même pile finissent par épuiser les lits de cardiologie (« Aucun hôpital disponible », motif « aucun lit disponible ») ; `docker compose restart hospital-registry` recharge les jeux. La CI part toujours d'une pile neuve. Rapport HTML dans `tests/e2e/playwright-report/` (`npx playwright show-report`), avec capture d'écran et trace des échecs ; rapport JUnit dans `tests/e2e/results/`.
 
 ## Intégration continue et images
 
