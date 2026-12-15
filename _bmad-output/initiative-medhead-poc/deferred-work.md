@@ -24,6 +24,52 @@
   summary: Les images sont publiées sur `develop` et `main` sans attendre le job Tests E2E (`images` dépend seulement des deux jobs de tests).
   evidence: revue de la story 3.2 ; le merge est bloqué par la règle de branche tant que « Tests E2E » n'est pas vert, seul un échec E2E propre au commit de merge publierait quand même. Conditionner la publication aux E2E modifie le workflow de publication : décision de l'utilisateur.
 
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/epic-recommandation-hopital-retrospective.md`
+  summary: Une base PostgreSQL neuve avec des topics Kafka conservés fige la copie locale : les versions repartent à 1 et sont ignorées (F7, fond).
+  evidence: LocalHospitalView ignore toute version inférieure ; le readme fait désormais supprimer aussi `medhead_kafka-data` (PR #24), la cause reste.
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/epic-recommandation-hopital-retrospective.md`
+  summary: recommendation-service peut se déclarer prêt avec une copie locale vide si le relais d'outbox n'a encore rien publié (F11).
+  evidence: La readiness compare aux offsets de fin pris au démarrage ; reconnu par le commentaire de `compose.yaml` ; risque aussi pour le job E2E (retries: 0).
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/epic-recommandation-hopital-retrospective.md`
+  summary: Le disjoncteur OSRM compte les erreurs propres à une requête (NoSegment, 4xx) et s'ouvre pour tous (F13).
+  evidence: Aucun `recordException` ni `ignoreExceptions` dans `OsrmTravelDistance`.
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/epic-recommandation-hopital-retrospective.md`
+  summary: Aucun test ne protège une demande de réservation publiée avant le premier démarrage du registre (F15).
+  evidence: `auto-offset-reset: earliest` et `ReservationListenerStarter` sans test ; le défaut corrigé en revue 2.6 pourrait revenir sans alerte.
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/epic-recommandation-hopital-retrospective.md`
+  summary: Les deux consommateurs Kafka valident différemment les événements entrants (F2).
+  evidence: `BedReservationListener.parse` exige les attributs CloudEvents ; `StateRecordHandler` ne vérifie que `ce_type` et convertit sans contrôle.
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/epic-recommandation-hopital-retrospective.md`
+  summary: Utilitaires de test dupliqués entre les deux services Java (F1).
+  evidence: `support/KafkaTopics`, `support/Contracts` identiques ; `TopicRecords` et `TopicReader` font la même lecture ; module de test partagé = changement de build.
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/epic-recommandation-hopital-retrospective.md`
+  summary: Le jar du générateur OpenAPI est contrôlé par une SHA-1 lue sur le dépôt qui le sert (F16).
+  evidence: Détecte une corruption, pas une substitution ; épingler la SHA-256 attendue dans le dépôt.
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/epic-page-recherche-retrospective.md`
+  summary: Jeton de rafraîchissement en sessionStorage sans Content-Security-Policy sur edge ni rotation des jetons dans le realm (S2).
+  evidence: Choix consigné par l'ADR `docs/decisions/adr-les-jetons-de-session-de-la-page-restent-dans-le-sessionstorage.md` ; à reprendre par la fondation production-ready.
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/epic-page-recherche-retrospective.md`
+  summary: Liste des spécialités en échec : le formulaire affiche « spécialité requise » au lieu de la cause, sans moyen de réessayer (F4 de la page).
+  evidence: `specialty-list.ts` passe en `error` sans relance.
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/epic-page-recherche-retrospective.md`
+  summary: Renouvellement en échec avec Keycloak injoignable : la page renvoie vers Keycloak et l'utilisateur tombe sur une erreur 502/504 d'edge (F5 de la page).
+  evidence: `SilentRenewFailed` → `lost()` → `authorize()` sans vérifier que Keycloak répond.
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/epic-page-recherche-retrospective.md`
+  summary: Le drapeau `medhead.reconnecting` peut survivre à un échec réseau après reconnexion et n'est pas effacé à la déconnexion (F6 de la page).
+  evidence: Effacé seulement par une réponse de l'API de statut non nul (`session.ts`).
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/epic-page-recherche-retrospective.md`
+  summary: Marge de données E2E fragile : Fred Brooks a 2 lits et la copie locale peut être vide au démarrage (F9 de la page).
+  evidence: Non observé sur 12 exécutions ; à réévaluer au premier rouge non compris.
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/epic-page-recherche-retrospective.md`
+  summary: Contrôles E2E étroits : la déconnexion ne vérifie que `authzData`, rien ne vérifie que `?code=&state=` quitte l'URL (V5), et aucun test n'appelle anonymement `GET /api/v1/specialties` (action 3 de la rétrospective du socle, en partie).
+  evidence: `tests/e2e/logout.spec.ts`, `tests/e2e/login.ts`, `tests/e2e/smoke.spec.ts`.
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/epic-page-recherche-retrospective.md`
+  summary: Prettier n'est appliqué en CI ni au frontend ni à `tests/e2e/`, qui n'épingle pas prettier (V6).
+  evidence: Aucune étape de format dans `ci.yml`.
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/epic-page-recherche-retrospective.md`
+  summary: Divergences de motifs dans le frontend : trois mécanismes de messages, trois accès au navigateur, faux `OidcSecurityService` en double, étapes de recherche E2E copiées, abonnement sans nettoyage dans `SpecialtyList`.
+  evidence: Vue agrégée de la rétrospective ; candidat du prochain refactor sweep.
+
 ## Traités
 
 Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiées).
