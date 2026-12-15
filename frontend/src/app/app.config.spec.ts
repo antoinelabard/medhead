@@ -29,6 +29,15 @@ describe('authConfig', () => {
     expect(config.disablePkce).toBeFalsy();
     expect(config.secureRoutes).toEqual(['/api/']);
   });
+
+  it("renouvelle le jeton en silence par le jeton de rafraîchissement, sans iframe, avant l'expiration", () => {
+    const config = authConfig('https://localhost');
+
+    expect(config.silentRenew).toBe(true);
+    expect(config.useRefreshToken).toBe(true);
+    expect(config.silentRenewUrl).toBeUndefined();
+    expect(config.renewTimeBeforeTokenExpiresInSeconds).toBe(30);
+  });
 });
 
 describe("intercepteur d'authentification", () => {

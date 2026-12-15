@@ -1,28 +1,12 @@
 import { expect, test } from '@playwright/test';
-
-/** Utilisateur de démonstration du realm medhead ; son mot de passe vient de l'environnement, jamais du dépôt. */
-function dispatcher(): { username: string; password: string } {
-  const password = process.env.MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD;
-  if (!password) {
-    throw new Error('MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD doit être défini (mot de passe de .env)');
-  }
-  return { username: process.env.MEDHEAD_E2E_USERNAME ?? 'dispatcher', password };
-}
+import { logIn } from './login';
 
 test.describe('Recommandation depuis la page', () => {
   test("une urgence cardiologique près de Fred Brooks est envoyée à l'Hôpital Fred Brooks", async ({
     page,
   }) => {
-    const { username, password } = dispatcher();
-
     // Sans session, la page renvoie vers la connexion Keycloak, servie par edge sous /auth.
-    await page.goto('/');
-    await expect(page).toHaveURL(/\/auth\/realms\/medhead\/protocol\/openid-connect\/auth/);
-    await page.locator('#username').fill(username);
-    await page.locator('#password').fill(password);
-    await page.locator('#kc-login').click();
-    // Connexion refusée (mot de passe, verrouillage) : échec nommé ici plutôt qu'un formulaire introuvable.
-    await expect(page, 'la connexion Keycloak a échoué').not.toHaveURL(/\/auth\//);
+    await logIn(page);
 
     // Retour sur la page, connecté : le formulaire de recherche s'affiche.
     const specialty = page.getByLabel('Spécialité');
