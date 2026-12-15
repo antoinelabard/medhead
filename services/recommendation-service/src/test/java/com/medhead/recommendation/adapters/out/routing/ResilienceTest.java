@@ -11,6 +11,7 @@ import com.medhead.recommendation.domain.LocalHospitalView;
 import com.medhead.recommendation.support.Containers;
 import com.medhead.recommendation.support.KafkaTopics;
 import com.medhead.recommendation.support.StateEventPublisher;
+import com.medhead.recommendation.support.TopicReader;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
@@ -41,10 +42,10 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Panne d'un service factice (R8, AD-5, AD-8) : avec un Kafka et un OSRM dédiés, mis en pause pendant le test (un
  * conteneur figé ne répond plus, cas le plus coûteux en délai), la recommandation revient dans le délai, dégradée ou
- * avec une réservation non demandée, puis redevient normale à leur reprise. Délais réels : 80 ms pour OSRM, 50 ms
- * pour la publication. Les conteneurs partagés du reste de la suite ne sont jamais coupés. Le test vit dans le paquet
- * de l'adaptateur OSRM pour lire l'état de son disjoncteur ; le premier test doit être la première recommandation du
- * contexte, d'où l'ordre fixé.
+ * avec une réservation non confirmée dans le délai, qui aboutit après la reprise de Kafka, puis redevient normale.
+ * Délais réels : 80 ms pour OSRM, 50 ms pour la publication. Les conteneurs partagés du reste de la suite ne sont
+ * jamais coupés. Le test vit dans le paquet de l'adaptateur OSRM pour lire l'état de son disjoncteur ; le premier test
+ * doit être la première recommandation du contexte, d'où l'ordre fixé.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -54,6 +55,8 @@ class ResilienceTest {
 
     private static final KafkaContainer KAFKA = Containers.newKafka();
     private static final GenericContainer<?> OSRM = Containers.newOsrm();
+    /** Topic des demandes de réservation (AD-5), déclaré dans infra/kafka/topics.yaml. */
+    private static final String RESERVATION_REQUESTED = "medhead.beds.bed-reservation-requested.v1";
     /** Budget de réponse d'une recommandation pendant une panne : délai OSRM et délai de publication, avec marge. */
     private static final Duration BUDGET = Duration.ofMillis(500);
     private static final String NEAR_FRED_BROOKS = "{\"specialty\":\"cardiology\",\"latitude\":51.499,"
@@ -140,8 +143,8 @@ class ResilienceTest {
 
     @Test
     @Order(3)
-    void withKafkaFrozenTheRecommendationIsReturnedNotRequestedWithinBudgetThenRecovers(CapturedOutput output)
-            throws Exception {
+    void withKafkaFrozenTheRecommendationIsReturnedNotRequestedWithinBudgetThenTheRequestStillLandsAndRecovers(
+            CapturedOutput output) throws Exception {
         double failuresBefore = failures();
         pause(KAFKA);
 
@@ -156,6 +159,14 @@ class ResilienceTest {
                 .doesNotContain("51.499").doesNotContain("cardiology");
 
         unpause(KAFKA);
+        // not-requested = non confirmée dans le délai (R2, AD-5) : le producteur garde la demande et l'envoie à la
+        // reprise, avant delivery.timeout.ms.
+        String recommendationId = response.get("recommendationId").asString();
+        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(500))
+                .until(() -> TopicReader.readAll(KAFKA.getBootstrapServers(), RESERVATION_REQUESTED).stream()
+                        .anyMatch(r -> r.value() != null
+                                && recommendationId.equals(jsonMapper.readTree(r.value()).path("recommendationId")
+                                        .asString(null))));
         await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(500))
                 .until(() -> recommend().get("reservation").asString().equals("requested"));
     }
