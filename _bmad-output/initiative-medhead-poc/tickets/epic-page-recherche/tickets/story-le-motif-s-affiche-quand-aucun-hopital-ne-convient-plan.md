@@ -3,15 +3,16 @@ title: "Le motif s'affiche quand aucun hôpital ne convient"
 type: feature
 ticket: '3'
 created: '2026-12-15'
-status: ready-for-dev
-baseline_revision: ''
+status: built
+baseline_revision: 'b0d041d178498dffdfaccf62fde599341d483e11'
 route: full
 route_source: pinned
 risk: medium
 review: quick
 review_source: pinned
-lenses_ran: []
+lenses_ran: [quick]
 review_loop_iteration: 0
+followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/initiative-medhead-poc/tickets/epic-page-recherche/epic-page-recherche.md'
 ---
@@ -66,10 +67,10 @@ Un 401 relance la connexion. Les autres erreurs HTTP ou réseau, ou une réponse
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] Correspondance Problem Details → message, avec repli sur le `title` ; 401 → connexion ; autres → indisponible.
-- [ ] Tests Vitest : un cas par ligne de la matrice.
-- [ ] Scénario E2E « aucun hôpital ».
-- [ ] Readme.
+- [x] Correspondance Problem Details → message, avec repli sur le `title` ; 401 → connexion ; autres → indisponible.
+- [x] Tests Vitest : un cas par ligne de la matrice.
+- [x] Scénario E2E « aucun hôpital ».
+- [x] Readme.
 
 **Acceptance Criteria:**
 - Given la PoC, when `dispatcher` demande `vascular-surgery` à `51.4990, -0.1190`, then « Aucun hôpital disponible » et le motif s'affichent, en scénario E2E vert en CI.
@@ -77,9 +78,30 @@ Un 401 relance la connexion. Les autres erreurs HTTP ou réseau, ou une réponse
 
 ## Spec Change Log
 
+## Implementation Notes
+
+- Implémenté par un sous-agent depuis le plan.
+- `search-failure.ts` : erreur de l'API → message. Types `urn:medhead:problem:*` en constantes (le client généré n'a pas d'enum pour `type`), motifs depuis `ProblemDetailReasonEnum`. Seuls les 422 sont lus ; `detail` jamais affiché ; type ou motif inconnu → `title` de l'API en motif ; 401 → rien affiché, l'intercepteur de session de la 3.5 relance la connexion (réutilisé) ; tout le reste → « Service indisponible, réessayer. ».
+- `recommendation-search.ts` : états « refusé » et « indisponible » à la place du message générique ; validation et « Ma position » (3.4) inchangées.
+- E2E `tests/e2e/no-hospital.spec.ts` : `vascular-surgery` à `51.4990, -0.1190` → alerte et motif, pas de résultat.
+- PoC vérifiée : `clinical-genetics` à `51.5000, -0.1000` → `no-bed-available` ; Paris → `location-out-of-area` ; `vascular-surgery` → `specialty-not-offered`. « Spécialité inconnue » inatteignable par la page (liste fermée) : test unitaire seul, comme prévu.
+
 ## Verification
 
 **Commands:**
 - `cd frontend && npm run test:ci` -- expected: tests verts
 - PoC, pile démarrée : `cd tests/e2e && npx playwright test` -- expected: Fred Brooks et « aucun hôpital » verts
 - PR : `gh pr checks` -- expected: tous verts, dont « Tests E2E »
+
+## Review Triage Log
+
+### 2026-12-15 — Review pass
+- verdicts: 0 findings — revue rapide sans constat (matrice, contrat, `detail`, coordonnées, enchaînement et 401 vérifiés par le relecteur).
+
+## Auto Run Result
+
+- **Changement** : message en français par refus de l'API, avec le motif quand aucun hôpital ne convient ; service indisponible distingué ; scénario E2E « aucun hôpital ».
+- **Fichiers** : `frontend/src/app/recommendation/search-failure.ts` (nouveau), `recommendation-search.ts` et son test, `tests/e2e/no-hospital.spec.ts`, `readme.md`.
+- **Revue** : aucun constat. Revue de suivi : non.
+- **Vérification** : `npm run test:ci` 102 tests, build OK, E2E local 6/6, trois lignes de la matrice reproduites sur la PoC.
+- **Risques résiduels** : aucun connu.
