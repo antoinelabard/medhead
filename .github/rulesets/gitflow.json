@@ -31,6 +31,7 @@
         "required_status_checks": [
           { "context": "Tests Java", "integration_id": 15368 },
           { "context": "Tests Angular", "integration_id": 15368 },
+          { "context": "Tests E2E", "integration_id": 15368 },
           { "context": "Image frontend", "integration_id": 15368 },
           { "context": "Image recommendation-service", "integration_id": 15368 },
           { "context": "Image hospital-registry", "integration_id": 15368 },

@@ -67,6 +67,7 @@ services/
   recommendation-service/    service Spring Boot (domain/ application/ adapters/{in,out}/)
   hospital-registry/         service Spring Boot, même structure
 frontend/                    application Angular, image nginx statique
+tests/e2e/                   parcours de bout en bout Playwright, contre la pile Compose
 infra/
   edge/                      configuration nginx et script du certificat de développement
   kafka/                     topics.yaml, script et image de kafka-init
@@ -115,15 +116,33 @@ cd frontend && npm start
 
 La page est alors sur <http://localhost:4200> ; les sondes du service sur <http://localhost:8081/actuator/health>. La page exige une connexion Keycloak servie par la même origine, que le serveur de développement ne relaie pas : la connexion n'aboutit pas sur ce port ; le parcours complet se vérifie sur la PoC démarrée par Compose.
 
+Tests de bout en bout (Playwright 1.66.0, Chromium) : ils passent par `edge` et la vraie page de connexion Keycloak, contre la PoC démarrée par Compose (voir [Démarrer la PoC](#démarrer-la-poc)). Depuis la racine du dépôt :
+
+```bash
+cd tests/e2e
+npm ci
+npx playwright install chromium   # une fois ; ajouter --with-deps sur une machine sans les bibliothèques du navigateur
+MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD=<mot de passe de .env> npx playwright test
+# port d'edge autre que 443 : ajouter MEDHEAD_PUBLIC_URL=<valeur de .env>, par exemple https://localhost:8443
+```
+
+| Scénario | Vérifie |
+| --- | --- |
+| `fred-brooks.spec.ts` | connexion de `dispatcher` par la page Keycloak, cardiologie à `51.4990, -0.1190` : « Hôpital Fred Brooks » affiché avec distance et lits (aucun nombre supposé), et rien de l'urgence dans l'URL, le stockage ou les cookies |
+| `smoke.spec.ts` | `/actuator`, `/actuator/health` et la console d'administration Keycloak `/auth/admin/` répondent 404 via `edge` |
+
+L'URL visée est `MEDHEAD_PUBLIC_URL` (défaut <https://localhost>) ; le certificat auto-signé n'est accepté que par Playwright. Un test rouge n'est jamais relancé (`retries: 0`). Rapport HTML dans `tests/e2e/playwright-report/` (`npx playwright show-report`), avec capture d'écran et trace des échecs ; rapport JUnit dans `tests/e2e/results/`.
+
 ## Intégration continue et images
 
 Chaque push et chaque pull request, sur toute branche, lancent le workflow `CI` (`.github/workflows/ci.yml`) :
 
 1. **Tests Java** : `./mvnw -B verify`.
 2. **Tests Angular** : `npm ci`, `npm run test:ci`, `npm run build`.
-3. **Image** de chaque service (`frontend`, `recommendation-service`, `hospital-registry`, `kafka-init`), construite seulement si les deux jobs de tests passent.
+3. **Tests E2E**, après les deux jobs de tests : génère un `.env` depuis `.env.example` avec des secrets aléatoires propres à l'exécution (masqués, jamais versionnés), démarre la pile neuve comme le readme (`docker compose --profile app up -d --build --wait`, images reconstruites), échoue si un service ne devient pas sain, vérifie que seul `edge` publie un port (`MEDHEAD_EDGE_PORT`, 443), lance Playwright (`tests/e2e/`), puis arrête la pile et efface ses volumes.
+4. **Image** de chaque service (`frontend`, `recommendation-service`, `hospital-registry`, `kafka-init`), construite seulement si les deux jobs de tests passent ; elle ne dépend pas des tests E2E, qui bloquent le merge par la règle de branche.
 
-Les rapports JUnit sont résumés sur la page de l'exécution (onglet Actions) et téléchargeables en artefacts `java-test-reports` et `frontend-test-reports`, même quand un test échoue.
+Les rapports JUnit sont résumés sur la page de l'exécution (onglet Actions) et téléchargeables en artefacts `java-test-reports`, `frontend-test-reports` et `e2e-test-reports` (rapport HTML Playwright avec captures et traces des échecs), même quand un test échoue. Quand le job « Tests E2E » échoue, les journaux de la pile sont publiés en artefact `e2e-compose-logs`.
 
 Sur un push vers `develop` ou `main` (merge d'une PR), chaque image est publiée dans GHCR sous `ghcr.io/<owner>/medhead-<service>`, étiquetée `sha-<court>` et avec la version du POM racine, jamais `latest`. Une version `-SNAPSHOT` n'est posée que depuis `develop`, une version finale que depuis `main`. Ailleurs, les images sont seulement construites.
 
@@ -164,7 +183,7 @@ Une PR vers `develop` (ou `main` pour une release ou un hotfix) ne peut être fu
 Le ruleset versionné `.github/rulesets/gitflow.json` impose sur les deux branches :
 
 - PR obligatoire, aucun push direct ;
-- checks requis, sur une branche à jour avec sa cible : `Tests Java`, `Tests Angular`, `Image frontend`, `Image recommendation-service`, `Image hospital-registry`, `Image kafka-init` ;
+- checks requis, sur une branche à jour avec sa cible : `Tests Java`, `Tests Angular`, `Tests E2E`, `Image frontend`, `Image recommendation-service`, `Image hospital-registry`, `Image kafka-init` ;
 - ni push forcé ni suppression, aucun contournement (administrateurs compris).
 
 Un administrateur l'applique ou le met à jour avec `.github/rulesets/apply.sh`, qui active aussi l'auto-merge du dépôt (prérequis : `gh` authentifié et `jq`). Le script envoie le `gitflow.json` de la branche courante : le lancer depuis une branche à jour, sinon il retire les checks ajoutés depuis. Un nouveau job requis s'ajoute dans le même changement que le job lui-même.
@@ -287,6 +306,8 @@ Parcours (PoC démarrée, voir [Démarrer la PoC](#démarrer-la-poc)) :
 1. ouvrir <https://localhost> (ou l'URL de `MEDHEAD_PUBLIC_URL`) ;
 2. se connecter avec `dispatcher` et le mot de passe `MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD` de `.env` ;
 3. choisir « Cardiologie », saisir `51.4990` et `-0.1190`, puis « Rechercher » : l'Hôpital Fred Brooks s'affiche avec sa distance et ses lits disponibles.
+
+Ce parcours est vérifié de bout en bout par le scénario Playwright `tests/e2e/fred-brooks.spec.ts`, exécuté par le job CI « Tests E2E » sur une pile neuve (voir [Développer et tester](#développer-et-tester)).
 
 Le jeton n'accompagne que les appels de la page vers `/api/` (intercepteur de la bibliothèque) ; il est gardé dans le `sessionStorage` de l'onglet, comme le prévoit la bibliothèque. Ni les coordonnées ni la recommandation ne sont écrites dans le stockage du navigateur, un cookie ou l'URL. Une session expirée (jeton de 5 min) donne le message générique : recharger la page reconnecte.
 
