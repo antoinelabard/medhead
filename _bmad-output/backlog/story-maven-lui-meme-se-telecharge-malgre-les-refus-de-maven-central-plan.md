@@ -3,7 +3,7 @@ title: 'Maven lui-même se télécharge malgré les refus de Maven Central'
 type: chore
 ticket: '2'
 created: '2026-12-14'
-status: built
+status: done
 baseline_revision: '57f156c59c7edbab1563b27932b222bec7838bb6'
 route: oneshot
 route_source: auto

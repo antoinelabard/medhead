@@ -3,7 +3,7 @@ title: 'Les builds Maven résistent aux refus de Maven Central'
 type: chore
 ticket: '1'
 created: '2026-12-14'
-status: built
+status: done
 baseline_revision: '972e3a69b29326017652beeddfcfba224304edfc'
 route: oneshot
 route_source: auto
