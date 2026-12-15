@@ -70,6 +70,19 @@
   summary: Divergences de motifs dans le frontend : trois mécanismes de messages, trois accès au navigateur, faux `OidcSecurityService` en double, étapes de recherche E2E copiées, abonnement sans nettoyage dans `SpecialtyList`.
   evidence: Vue agrégée de la rétrospective ; candidat du prochain refactor sweep.
 
+- source_plan: none
+  summary: Effacer le résultat ou le refus affiché quand la saisie change, et empêcher « Ma position » d'écraser une saisie faite pendant l'attente (story backlog 3, exigence 2).
+  evidence: scindé de la story backlog 3 (« La page corrige les défauts relevés par sa rétrospective ») le 2026-12-15 à la demande de l'utilisateur : cette story ne traite que le mot de passe E2E dans les traces publiées.
+- source_plan: none
+  summary: Afficher un message d'accès refusé sur un 403 au lieu de « Service indisponible, réessayer. » (story backlog 3, exigence 3).
+  evidence: scindé de la story backlog 3 (« La page corrige les défauts relevés par sa rétrospective ») le 2026-12-15 à la demande de l'utilisateur : cette story ne traite que le mot de passe E2E dans les traces publiées.
+- source_plan: none
+  summary: Tester le câblage de `sessionInterceptor` sur les vrais providers et la réentrée de `lost()` (story backlog 3, exigence 4).
+  evidence: scindé de la story backlog 3 (« La page corrige les défauts relevés par sa rétrospective ») le 2026-12-15 à la demande de l'utilisateur : cette story ne traite que le mot de passe E2E dans les traces publiées.
+- source_plan: none
+  summary: Corriger le commentaire d'`app.config.ts` et le readme sur la règle de l'émetteur, et les totaux de revue des plans 3.1 et 3.2 (story backlog 3, exigence 5).
+  evidence: scindé de la story backlog 3 (« La page corrige les défauts relevés par sa rétrospective ») le 2026-12-15 à la demande de l'utilisateur : cette story ne traite que le mot de passe E2E dans les traces publiées.
+
 ## Traités
 
 Résolution des entrées ci-dessus (les entrées d'origine ne sont pas modifiées).

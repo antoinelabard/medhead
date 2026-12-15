@@ -174,7 +174,9 @@ jobs:
           npx playwright install --with-deps chromium
 
       # Secrets propres à cette exécution : générés ici, masqués dans les journaux, écrits seulement dans le .env
-      # (non versionné) du runner, effacé avec lui.
+      # (non versionné) du runner, effacé avec lui. Le masquage ne couvre pas les artefacts : le rapport Playwright
+      # (trace, contexte d'erreur) peut contenir le mot de passe de dispatcher, sans valeur une fois la pile détruite.
+      # Chaque exécution tire un mot de passe neuf (openssl rand) ; un secret absent ou vide fait échouer le job.
       - name: Configuration de l'exécution (.env)
         run: |
           umask 077
