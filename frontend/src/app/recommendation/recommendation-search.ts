@@ -3,12 +3,14 @@ import { Subscription } from 'rxjs';
 import { Recommendation, RecommendationsService } from '../api/generated';
 import { SpecialtyList } from '../specialties/specialty-list';
 import { BrowserPosition, PositionFailure } from './browser-position';
+import { describeFailure, UNAVAILABLE_MESSAGE } from './search-failure';
 
 type State =
   | { readonly status: 'idle' }
   | { readonly status: 'loading' }
   | { readonly status: 'found'; readonly recommendation: Recommendation }
-  | { readonly status: 'error' };
+  | { readonly status: 'refused'; readonly message: string; readonly reason?: string }
+  | { readonly status: 'unavailable' };
 
 const KILOMETERS = new Intl.NumberFormat('fr-FR', {
   minimumFractionDigits: 1,
@@ -125,8 +127,18 @@ export function formatKilometers(meters: number): string {
       @case ('loading') {
         <p role="status">Recherche en cours…</p>
       }
-      @case ('error') {
-        <p role="alert">La recherche a échoué. Réessayez.</p>
+      @case ('refused') {
+        @if (refusal(); as refusal) {
+          <div role="alert" class="refusal">
+            <p>{{ refusal.message }}</p>
+            @if (refusal.reason) {
+              <p>Motif : {{ refusal.reason }}</p>
+            }
+          </div>
+        }
+      }
+      @case ('unavailable') {
+        <p role="alert">{{ unavailableMessage }}</p>
       }
       @case ('found') {
         @if (recommendation(); as recommendation) {
@@ -152,6 +164,7 @@ export class RecommendationSearch {
   protected readonly longitude = signal('');
   protected readonly state = signal<State>({ status: 'idle' });
   protected readonly kilometers = formatKilometers;
+  protected readonly unavailableMessage = UNAVAILABLE_MESSAGE;
   protected readonly touched = signal<Record<Axis, boolean>>({ latitude: false, longitude: false });
   protected readonly locating = signal(false);
   protected readonly position = inject(BrowserPosition);
@@ -219,6 +232,11 @@ export class RecommendationSearch {
     return state.status === 'found' ? state.recommendation : undefined;
   }
 
+  protected refusal(): { readonly message: string; readonly reason?: string } | undefined {
+    const state = this.state();
+    return state.status === 'refused' ? state : undefined;
+  }
+
   protected search(event: Event): void {
     event.preventDefault();
     const { latitude, longitude } = this.parsed();
@@ -238,7 +256,22 @@ export class RecommendationSearch {
       })
       .subscribe({
         next: (recommendation) => this.state.set({ status: 'found', recommendation }),
-        error: () => this.state.set({ status: 'error' }),
+        error: (error: unknown) => this.fail(error),
       });
+  }
+
+  /** Seul le dernier échec est affiché ; un 401 n'affiche rien, l'intercepteur de session relance la connexion. */
+  private fail(error: unknown): void {
+    const failure = describeFailure(error);
+    switch (failure.kind) {
+      case 'refused':
+        this.state.set({ status: 'refused', message: failure.message, reason: failure.reason });
+        return;
+      case 'session':
+        this.state.set({ status: 'idle' });
+        return;
+      case 'unavailable':
+        this.state.set({ status: 'unavailable' });
+    }
   }
 }

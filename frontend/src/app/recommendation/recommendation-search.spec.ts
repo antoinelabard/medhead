@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import {
   provideApi,
@@ -7,6 +7,7 @@ import {
   RecommendationReservationEnum,
   Specialty,
 } from '../api/generated';
+import { Session, sessionInterceptor } from '../session/session';
 import { BrowserPosition, Coordinates, PositionFailure } from './browser-position';
 import { formatKilometers, parseCoordinate, RecommendationSearch } from './recommendation-search';
 
@@ -153,30 +154,157 @@ describe('RecommendationSearch', () => {
     expect(element.querySelector('form')?.getAttribute('method')).toBe('post');
   });
 
+  type Call = ReturnType<HttpTestingController['expectOne']>;
+  const refuse = (body: object) => (r: Call) =>
+    r.flush(body, {
+      status: 422,
+      statusText: 'Unprocessable Content',
+      headers: { 'Content-Type': 'application/problem+json' },
+    });
+  const NO_HOSPITAL = {
+    type: 'urn:medhead:problem:no-hospital-available',
+    title: 'Aucun hôpital disponible',
+    status: 422,
+    detail: 'Aucun hôpital connu n’offre la spécialité demandée.',
+  };
+
+  /** Texte de l'alerte, ses paragraphes séparés par une espace. */
+  const alertText = () => {
+    const alert = element.querySelector('[role="alert"]');
+    if (!alert) {
+      return undefined;
+    }
+    const lines = alert.matches('p') ? [alert] : Array.from(alert.querySelectorAll('p'));
+    return lines.map((p) => p.textContent?.trim()).join(' ');
+  };
+
+  async function failWith(fail: (r: Call) => void) {
+    fill('cardiology', '51.4990', '-0.1190');
+    await search();
+    fail(http.expectOne('/api/v1/recommendations'));
+    await fixture.whenStable();
+  }
+
   it.each([
     [
-      'une erreur HTTP',
-      (r: ReturnType<HttpTestingController['expectOne']>) =>
-        r.flush({ status: 503 }, { status: 503, statusText: 'Service Unavailable' }),
+      'spécialité non proposée',
+      refuse({ ...NO_HOSPITAL, reason: 'specialty-not-offered' }),
+      'Aucun hôpital disponible Motif : aucun hôpital ne propose cette spécialité',
+    ],
+    [
+      'aucun lit',
+      refuse({
+        ...NO_HOSPITAL,
+        detail: 'Les hôpitaux qui offrent la spécialité demandée n’ont aucun lit disponible.',
+        reason: 'no-bed-available',
+      }),
+      'Aucun hôpital disponible Motif : aucun lit disponible',
+    ],
+    [
+      'hors zone',
+      refuse({
+        type: 'urn:medhead:problem:location-out-of-area',
+        title: 'Localisation hors zone',
+        status: 422,
+        detail: 'La position de l’urgence est hors de la zone couverte.',
+      }),
+      'Position hors de la zone couverte',
+    ],
+    [
+      'spécialité inconnue',
+      refuse({
+        type: 'urn:medhead:problem:unknown-specialty',
+        title: 'Spécialité inconnue',
+        status: 422,
+        detail: 'La spécialité demandée n’appartient pas au référentiel NHS.',
+      }),
+      'Spécialité inconnue',
+    ],
+    [
+      'un motif inconnu',
+      refuse({ ...NO_HOSPITAL, title: 'Hôpitaux fermés', reason: 'closed' }),
+      'Aucun hôpital disponible Motif : Hôpitaux fermés',
+    ],
+    ['un motif absent', refuse(NO_HOSPITAL), 'Aucun hôpital disponible'],
+    [
+      'un type inconnu',
+      refuse({ type: 'urn:medhead:problem:closed', title: 'Service fermé', status: 422 }),
+      'Demande refusée Motif : Service fermé',
+    ],
+    [
+      'un 503',
+      (r: Call) => r.flush({ status: 503 }, { status: 503, statusText: 'Service Unavailable' }),
+      'Service indisponible, réessayer.',
+    ],
+    [
+      'un 500 en Problem Details',
+      (r: Call) =>
+        r.flush(
+          { type: 'about:blank', title: 'Internal Server Error', status: 500 },
+          { status: 500, statusText: 'Internal Server Error' },
+        ),
+      'Service indisponible, réessayer.',
+    ],
+    [
+      'un 403',
+      (r: Call) =>
+        r.flush({ title: 'Forbidden', status: 403 }, { status: 403, statusText: 'Forbidden' }),
+      'Service indisponible, réessayer.',
     ],
     [
       'une erreur réseau',
-      (r: ReturnType<HttpTestingController['expectOne']>) => r.error(new ProgressEvent('error')),
+      (r: Call) => r.error(new ProgressEvent('error')),
+      'Service indisponible, réessayer.',
     ],
-  ])('affiche un message générique sans résultat périmé après %s', async (_, fail) => {
+    [
+      'un corps illisible',
+      (r: Call) =>
+        r.flush('<html>Bad Gateway</html>', { status: 422, statusText: 'Unprocessable' }),
+      'Service indisponible, réessayer.',
+    ],
+    ['un 422 sans type ni titre', refuse({ status: 422 }), 'Service indisponible, réessayer.'],
+  ])('affiche « %s » sans le detail brut ni les coordonnées', async (_, fail, expected) => {
+    await failWith(fail);
+
+    expect(alertText()).toBe(expected);
+    expect(element.textContent).not.toContain('51.49');
+    expect(element.textContent).not.toContain('-0.119');
+    expect(element.textContent).not.toMatch(/demandée|NHS|n’ont/);
+    expect(element.querySelector('section')).toBeNull();
+  });
+
+  it('remplace un résultat par une erreur, puis l’erreur par un résultat', async () => {
     fill('cardiology', '51.4990', '-0.1190');
     await search();
     await respond(FRED_BROOKS)();
     expect(element.querySelector('section')).not.toBeNull();
 
     await search();
-    fail(http.expectOne('/api/v1/recommendations'));
-    await fixture.whenStable();
-
-    expect(element.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
-      'La recherche a échoué. Réessayez.',
+    refuse({ ...NO_HOSPITAL, reason: 'specialty-not-offered' })(
+      http.expectOne('/api/v1/recommendations'),
     );
+    await fixture.whenStable();
+    expect(alertText()).toContain('Aucun hôpital disponible');
     expect(element.querySelector('section')).toBeNull();
+
+    await search();
+    expect(element.querySelector('[role="alert"]')).toBeNull();
+    await respond(FRED_BROOKS)();
+    expect(element.querySelector('section h2')?.textContent?.trim()).toBe('Hôpital Fred Brooks');
+    expect(element.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('remplace une erreur par une autre', async () => {
+    await failWith((r) => r.error(new ProgressEvent('error')));
+    expect(alertText()).toBe('Service indisponible, réessayer.');
+
+    await search();
+    refuse({ ...NO_HOSPITAL, reason: 'no-bed-available' })(
+      http.expectOne('/api/v1/recommendations'),
+    );
+    await fixture.whenStable();
+    expect(element.querySelectorAll('[role="alert"]').length).toBe(1);
+    expect(alertText()).toBe('Aucun hôpital disponible Motif : aucun lit disponible');
   });
 
   it('n’écrit ni coordonnée ni recommandation dans le stockage du navigateur ni dans l’URL', async () => {
@@ -194,6 +322,51 @@ describe('RecommendationSearch', () => {
     expect(document.cookie).toBe(cookie);
     expect(window.location.href).toBe(url);
     setItem.mockRestore();
+  });
+});
+
+describe('RecommendationSearch, session refusée', () => {
+  it('relance la connexion sur un 401 et n’affiche ni message ni résultat', async () => {
+    const session = { lost: vi.fn(), confirmed: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([sessionInterceptor])),
+        provideHttpClientTesting(),
+        provideApi(''),
+        { provide: Session, useValue: session },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(RecommendationSearch);
+    fixture.detectChanges();
+    http.expectOne('/api/v1/specialties').flush(SPECIALTIES);
+    await fixture.whenStable();
+    const element: HTMLElement = fixture.nativeElement;
+    const select = element.querySelector<HTMLSelectElement>('select#specialty')!;
+    select.value = 'cardiology';
+    select.dispatchEvent(new Event('change'));
+    for (const [id, value] of [
+      ['latitude', '51.4990'],
+      ['longitude', '-0.1190'],
+    ]) {
+      const input = element.querySelector<HTMLInputElement>(`input#${id}`)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
+    await fixture.whenStable();
+    element.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    await fixture.whenStable();
+
+    http
+      .expectOne('/api/v1/recommendations')
+      .flush({ status: 401 }, { status: 401, statusText: 'Unauthorized' });
+    await fixture.whenStable();
+
+    expect(session.lost).toHaveBeenCalledOnce();
+    expect(element.querySelector('[role="alert"]')).toBeNull();
+    expect(element.querySelector('section')).toBeNull();
+    expect(element.querySelector('p[role="status"]')).toBeNull();
+    http.verify();
   });
 });
 
