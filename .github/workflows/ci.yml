@@ -177,6 +177,8 @@ jobs:
       # (non versionné) du runner, effacé avec lui. Le masquage ne couvre pas les artefacts : le rapport Playwright
       # (trace, contexte d'erreur) peut contenir le mot de passe de dispatcher, sans valeur une fois la pile détruite.
       # Chaque exécution tire un mot de passe neuf (openssl rand) ; un secret absent ou vide fait échouer le job.
+      # edge est publié sur 18443 et non 443 : le port 443 du runner est parfois déjà pris (« address already in
+      # use », PR #42 et #45) ; l'URL publique suit, et les étapes suivantes lisent l'un et l'autre dans le .env.
       - name: Configuration de l'exécution (.env)
         run: |
           umask 077
@@ -189,7 +191,12 @@ jobs:
           sed -e "s/^MEDHEAD_POSTGRES_PASSWORD=.*/MEDHEAD_POSTGRES_PASSWORD=${postgres}/" \
             -e "s/^MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD=.*/MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD=${dispatcher}/" \
             -e "s/^MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET=.*/MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET=${load_test}/" \
+            -e "s|^MEDHEAD_EDGE_PORT=.*|MEDHEAD_EDGE_PORT=18443|" \
+            -e "s|^MEDHEAD_PUBLIC_URL=.*|MEDHEAD_PUBLIC_URL=https://localhost:18443|" \
             .env.example > .env
+          if ! grep -qx "MEDHEAD_EDGE_PORT=18443" .env || ! grep -qx "MEDHEAD_PUBLIC_URL=https://localhost:18443" .env; then
+            echo "::error::MEDHEAD_EDGE_PORT ou MEDHEAD_PUBLIC_URL absent de .env.example"; exit 1
+          fi
           for variable in MEDHEAD_POSTGRES_PASSWORD MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET; do
             grep -q "^${variable}=." .env || { echo "::error::${variable} absent de .env.example"; exit 1; }
           done

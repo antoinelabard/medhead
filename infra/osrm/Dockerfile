@@ -25,7 +25,9 @@ LABEL org.opencontainers.image.title="medhead-osrm-data" \
       org.opencontainers.image.version="${OSRM_DATA_TAG}" \
       org.opencontainers.image.licenses="ODbL-1.0"
 # curl sert uniquement à la sonde de santé (l'image OSRM n'a ni curl, ni wget, ni bash).
-RUN apt-get update \
+# apt-get update réessayé : un miroir Ubuntu en cours de synchronisation renvoie un index de taille inattendue
+# (« Mirror sync in progress? »), passager.
+RUN for attempt in 1 2 3; do apt-get update && break; [ "$attempt" = 3 ] && exit 1; sleep 20; done \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 osrm \
