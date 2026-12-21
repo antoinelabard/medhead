@@ -3,7 +3,7 @@ title: 'Une réservation non confirmée dans le délai aboutit après la reprise
 type: chore
 ticket: '4'
 created: '2026-12-15'
-status: built
+status: done
 baseline_revision: '686d7bb43e407637c2eb0d7c588d6bf769d5d926'
 route: oneshot
 route_source: auto
