@@ -1,0 +1,80 @@
+# Stories de epic-tenue-en-charge, dans l'ordre de construction.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Un premier tir JMeter mesure la PoC telle quelle"
+description = "Parcours traceur : jeu load-2000 (générateur versionné dans tests/load/ à graine fixe, hôpitaux factices tirés dans l'emprise de bbox.json, sans hospitalId, chargés par HospitalImportPort avec le jeu scenario, AD-16 et AD-18) ; profil Compose load avec une instance de recommendation-service limitée à 2 CPU et 1 Go, jointe directement sur le réseau backend, remise des lits active ; plan JMeter 5.6.3 versionné (jeton medhead-load-test obtenu en début de campagne, spécialités et positions variées dans l'emprise, montée puis palier de 800 req/s) ; rapport HTML JMeter produit, qui compte aussi les réponses degraded et not-requested (AD-8 : pas de mesure sur le chemin dégradé) ; section du readme propre à l'epic (lancer un tir, lire le rapport). Aucune optimisation : on mesure la PoC telle quelle (R1 : le dispositif et le premier rapport ; tenir le critère revient à la story 6). Plan et commande réutilisés par les stories 2, 3, 5 et 6."
+verify = "Une commande documentée lance le tir contre l'instance limitée et produit un rapport HTML JMeter donnant p95, p99, débit et taux d'erreur au palier de 800 req/s, quel que soit le résultat."
+covers = ["R1"]
+after = ["2.11"]
+hitl = false
+risk = "high"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Grafana montre la charge en direct"
+description = "recommendation-service expose /actuator/prometheus sur 8081 avec la latence HTTP en histogramme et un seuil à 200 ms (AD-15) ; profil Compose observability avec Prometheus 3.13 et Grafana 13 dans leurs propres conteneurs ; source et tableau de bord versionnés dans infra/ et provisionnés au démarrage : latence p95 et p99, débit, taux d'erreur, lignes de seuil à 200 ms et 800 req/s ; readme de l'epic complété. Le tableau de bord sert aux mesures de la story 6."
+verify = "Pendant un tir de la story 1, le tableau de bord Grafana provisionné affiche en direct p95, p99, débit et erreurs face aux seuils ; /actuator/prometheus n'est pas joignable par edge."
+covers = ["R2"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 3
+type = "story"
+title = "L'instance est chaude avant la première requête"
+description = "Préchauffage d'OSRM sur toute l'emprise (report F17) et de la connexion du producteur Kafka (premier envoi à froid) avant que l'instance ne se déclare prête ; un préchauffage en échec laisse l'instance non prête ; jamais de message factice sur le topic des demandes de réservation (plan de la story 2.7) ; tests d'intégration du préchauffage ; le délai d'accusé de 50 ms ne change pas. Ses effets sont mesurés par la story 6."
+verify = "Juste après le démarrage, la première recommandation n'importe où dans l'emprise est routière et sa réservation requested, en test d'intégration et au début d'un tir."
+covers = ["R3"]
+after = [2]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 4
+type = "story"
+title = "L'outbox du registre est purgée"
+description = "hospital-registry purge les lignes d'outbox déjà relayées, sur le modèle de ProcessedEventPurge (report F12) ; durée de rétention configurable ; jamais une ligne non relayée ; test d'intégration ; vérifié aussi après un tir de la story 1."
+verify = "Après relais et dépassement de la rétention, les lignes relayées disparaissent de l'outbox et les autres restent, en test d'intégration."
+covers = ["R4"]
+after = [3]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Le client de charge n'existe qu'avec le profil load"
+description = "Le client Keycloak medhead-load-test n'est créé que lorsque le profil load est actif ; hors de ce profil, une demande client_credentials pour ce client est refusée ; MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET n'est plus exigé hors du profil load. Le realm medhead étant un seul fichier importé, il faut un second import ou un ajout propre au profil load. À reprendre aussi : les tests Keycloak de recommendation-service (KeycloakSupport, KeycloakAuthenticationTest, WrongIssuerTest), le secret écrit par la CI, la démonstration en ligne de commande du readme (jeton client_credentials) et .env.example."
+verify = "Pile démarrée sans le profil load : la demande de jeton client_credentials de medhead-load-test est refusée ; avec le profil load, elle aboutit et le tir de la story 1 passe."
+covers = ["R5"]
+after = [4]
+hitl = false
+risk = "high"
+
+[[entry]]
+id = 6
+type = "story"
+title = "L'instance tient 800 requêtes par seconde sous 200 ms"
+description = "Optimisations de recommendation-service guidées par les mesures des stories 1 à 3 (périmètre fixé au raffinement, d'après le rapport et le tableau de bord) jusqu'à tenir le critère ; rapport JMeter final versionné sous tests/load/ avec la configuration du tir (ressources, palier, durée, machine) ; chiffres et limites repris dans le readme de l'epic."
+verify = "Le rapport JMeter d'un tir sur l'instance 2 CPU / 1 Go, partie chaude, montre un p99 inférieur à 200 ms et moins de 1 % d'erreurs sur le palier de 800 req/s, sans aucune réponse degraded et avec moins de 1 % de not-requested ; Grafana l'affiche pendant le tir."
+covers = ["R1"]
+after = [5]
+hitl = false
+risk = "high"
+refine = true
+notes = ["Périmètre fixé au raffinement, une fois les chiffres des stories 1 à 3 connus."]
+
+[[entry]]
+id = 7
+type = "story"
+title = "Refactor sweep"
+description = "Nettoyage seulement, périmètre fixé au démarrage depuis les plans et les éléments différés des stories 1 à 6 ; une portée repoussée d'une autre story devient une nouvelle story."
+verify = "Les éléments différés retenus sont traités ou consignés ; CI verte ; le tir de la story 6 tient toujours le critère."
+covers = []
+after = [1, 2, 3, 4, 5, 6]
+hitl = false
+risk = "low"
