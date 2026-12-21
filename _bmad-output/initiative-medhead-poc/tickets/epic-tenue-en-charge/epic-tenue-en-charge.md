@@ -3,10 +3,12 @@ type: epic
 title: "La tenue en charge de l'API est prouvée et mesurée"
 parent: initiative-medhead-poc
 covers: [R8, R15]
-sources: []
-companions: []
+sources:
+  - _bmad-output/initiative-medhead-poc/initiative-medhead-poc.md
+companions:
+  - _bmad-output/initiative-medhead-plateforme/architecture-medhead-plateforme/architecture-medhead-plateforme.md
 after: []
-refined: false
+refined: true
 risk: high
 ---
 
@@ -20,9 +22,23 @@ Répond à la première préoccupation des parties prenantes : un plan JMeter ve
 
 Le comité dispose d'une mesure reproductible et observable de la tenue en charge, reprise telle quelle dans le reporting.
 
+## Requirements
+
+- R1 (parent R8): un plan JMeter versionné, joué hors CI contre une instance de `recommendation-service` limitée à 2 CPU et 1 Go, montre un temps de réponse p99 inférieur à 200 ms et moins de 1 % d'erreurs sur un palier de 800 requêtes par seconde tenu plusieurs minutes ; le rapport HTML JMeter affiche aussi le p95.
+- R2 (parent R15): pendant le tir, un tableau de bord Grafana provisionné au démarrage affiche en direct la latence p95 et p99, le débit et le taux d'erreur de l'API, comparés aux seuils de 200 ms et 800 requêtes par seconde.
+- R3 (parent R8): la mesure part d'une instance chaude : dès la première requête du tir, les distances sont routières sur toute l'emprise, et aucune demande de réservation n'est renvoyée `not-requested` faute de connexion Kafka établie (reports F17 et envoi Kafka à froid).
+- R4 (parent R8): pendant et après un tir, l'outbox de `hospital-registry` ne grossit pas sans fin : les lignes relayées sont purgées (report F12).
+- R5 (parent R8): le client Keycloak `medhead-load-test` n'existe que lorsque le profil `load` est actif ; hors de ce profil, aucun jeton `client_credentials` n'est délivré.
+
+## Constraints
+
+- Architecture AD-16 (JMeter hors CI, une instance sur `backend`, jeux `scenario` et `load-2000`, remise des lits active, jeton `medhead-load-test`), AD-15 (`/actuator/prometheus` sur 8081, histogramme de latence avec seuil à 200 ms, configuration provisionnée depuis `infra/`), AD-7, AD-8 (pas de mesure sur le chemin dégradé), AD-5 (délai d'accusé de 50 ms inchangé).
+- Versions de l'architecture : Prometheus 3.13, Grafana 13.x, JMeter 5.6.3 ; profils Compose `observability` et `load`.
+- La supervision tourne dans ses propres conteneurs, séparés de l'instance mesurée (Decision 2026-11-23).
+
 ## Done when
 
-- Le rapport JMeter montre moins de 200 ms de temps de réponse à 800 requêtes par seconde sur une instance aux ressources limitées.
+- Le rapport JMeter montre un p99 inférieur à 200 ms et moins de 1 % d'erreurs à 800 requêtes par seconde sur une instance limitée à 2 CPU et 1 Go, partie chaude.
 - Pendant le test, le tableau de bord Grafana affiche latence p95/p99, débit et erreurs avec les seuils en référence.
 - Le plan, la configuration de supervision et la procédure de lancement sont versionnés et décrits dans la section du readme propre à cet epic.
 
@@ -31,10 +47,13 @@ Le comité dispose d'une mesure reproductible et observable de la tenue en charg
 - Le test de charge ne devient pas une étape de la CI (Decision 2026-11-23).
 - La supervision de tous les services et la collecte des journaux appartiennent à initiative-socle-production.
 - Aucun service ne lit `bed-reservation-confirmed` ni `bed-reservation-rejected` : l'appelant ignore qu'une recommandation `requested` a pu être rejetée. Accepté pour la PoC (AD-5, copie locale éventuellement cohérente), hors de cet epic ; à reprendre par la fondation production-ready (Decision 2026-12-15, rétrospective de epic-recommandation-hopital, F4).
+- F9 (demandes périmées rejouées) et F14 (signal sur les réessais illimités) restent hors de cet epic, dans `_bmad-output/initiative-medhead-poc/deferred-work.md`, pour la fondation production-ready (Decision 2026-12-21).
 
 ## References
 
 - parent — _bmad-output/initiative-medhead-poc/initiative-medhead-poc.md, Requirements R8, R15
+- architecture — _bmad-output/initiative-medhead-plateforme/architecture-medhead-plateforme/architecture-medhead-plateforme.md, AD-5, AD-7, AD-8, AD-15, AD-16, Structural Seed (`tests/load/`, `contracts/fixtures/`)
+- retrospective — _bmad-output/initiative-medhead-poc/tickets/epic-recommandation-hopital/epic-recommandation-hopital-retrospective.md, F9, F12, F14, F17
 
 ## Notes
 
@@ -44,3 +63,8 @@ Le comité dispose d'une mesure reproductible et observable de la tenue en charg
   - F14 : réessais illimités du consommateur des demandes (`FixedBackOff`), sans métrique ni santé. Source : même rétrospective, F14.
   - F17 : le préchauffage d'OSRM ne couvre qu'un trajet ; premier appel froid ailleurs dans l'emprise → vol d'oiseau. Source : même rétrospective, F17.
   - Premier envoi Kafka à froid (`not-requested` au premier appel après démarrage ou inactivité) et client Keycloak `medhead-load-test` à réserver au profil `load`. Source : `_bmad-output/initiative-medhead-poc/deferred-work.md`, section « Traités » (reportés explicitement à cet epic).
+- Decision: 2026-12-21 — critère de R8 : p99 < 200 ms à 800 req/s sur un palier de plusieurs minutes, erreurs < 1 %, p95 affiché.
+- Decision: 2026-12-21 — reports retenus : démarrage à chaud (F17, envoi Kafka à froid), purge de l'outbox (F12), client de charge isolé au profil `load` ; F9 et F14 laissés à la fondation production-ready.
+- Decision: 2026-12-21 — instance mesurée limitée à 2 CPU et 1 Go.
+- Decision: 2026-12-21 — ordre : la mesure d'abord (traceur : jeu `load-2000`, profil `load`, plan JMeter, premier rapport sur la PoC telle quelle), puis la supervision, les optimisations guidées par les chiffres, les reports retenus et un refactor sweep.
+- Constat 2026-12-21 : `recommendation-service` n'expose encore que `health` et `metrics`, sans histogramme ; ni profils `observability` et `load`, ni jeu `load-2000`, ni `tests/load/` ; la remise des lits existe (`MEDHEAD_HOSPITAL_REGISTRY_BED_REPLENISH`, désactivée par défaut).
