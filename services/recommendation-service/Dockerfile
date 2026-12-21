@@ -9,7 +9,9 @@ RUN mkdir /poms && cd /src && find services -name pom.xml -exec cp --parents {} 
 
 FROM eclipse-temurin:25.0.5.1_2-jdk-noble AS build
 # unzip : sans lui, le wrapper Maven télécharge le .tar.gz, dont la somme ne correspond pas au .zip épinglé.
-RUN apt-get update \
+# apt-get update réessayé : un miroir Ubuntu en cours de synchronisation renvoie un index de taille inattendue
+# (« Mirror sync in progress? »), passager.
+RUN for attempt in 1 2 3; do apt-get update && break; [ "$attempt" = 3 ] && exit 1; sleep 20; done \
     && apt-get install -y --no-install-recommends unzip \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace
