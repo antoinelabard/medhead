@@ -14,8 +14,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Le jeu {@code contracts/fixtures/scenario.json} reproduit le tableau des exigences §Scénario et n'utilise que
- * des spécialités du référentiel NHS.
+ * Le jeu {@code contracts/fixtures/scenario.json} reproduit le tableau des exigences §Scénario ; tous les jeux
+ * n'utilisent que des spécialités du référentiel NHS, et {@code load-2000.json} offre chacune d'elles dans au moins
+ * 20 hôpitaux.
  */
 class ScenarioFixtureTest {
 
@@ -42,24 +43,48 @@ class ScenarioFixtureTest {
                 .containsExactly("diagnostic-neuropathology", "immunology");
     }
 
-    @Test
-    void usesOnlySpecialtiesOfTheNhsReference() {
+    private Set<String> referenceCodes() {
         JsonNode reference = jsonMapper.readTree(Contracts.DIR.resolve("reference/specialties.json").toFile());
         Set<String> codes = new java.util.HashSet<>();
         reference.forEach(s -> codes.add(s.get("code").asString()));
+        return codes;
+    }
 
-        assertThat(scenario()).flatExtracting(h -> List.copyOf(h.specialties())).allMatch(codes::contains);
+    private List<java.nio.file.Path> fixtureFiles() throws java.io.IOException {
+        try (var files = java.nio.file.Files.list(Contracts.DIR.resolve("fixtures"))) {
+            return files.filter(f -> f.toString().endsWith(".json") && !f.getFileName().toString().equals("bbox.json"))
+                    .toList();
+        }
+    }
+
+    private List<FixtureLoader.FixtureHospital> entries(java.nio.file.Path fixture) {
+        return jsonMapper.readValue(fixture.toFile(), new TypeReference<>() {
+        });
+    }
+
+    @Test
+    void everyFixtureUsesOnlySpecialtiesOfTheNhsReference() throws java.io.IOException {
+        Set<String> codes = referenceCodes();
+
+        assertThat(fixtureFiles()).isNotEmpty().allSatisfy(fixture -> assertThat(entries(fixture))
+                .as(fixture.getFileName().toString())
+                .flatExtracting(e -> List.copyOf(e.specialties())).allMatch(codes::contains));
+    }
+
+    @Test
+    void everyReferenceSpecialtyIsOfferedByAtLeastTwentyLoadHospitals() {
+        Map<String, Long> offeredBy = entries(Contracts.DIR.resolve("fixtures/load-2000.json")).stream()
+                .flatMap(e -> e.specialties().stream())
+                .collect(Collectors.groupingBy(code -> code, Collectors.counting()));
+
+        assertThat(referenceCodes()).isNotEmpty()
+                .allSatisfy(code -> assertThat(offeredBy.getOrDefault(code, 0L)).as(code).isGreaterThanOrEqualTo(20));
     }
 
     @Test
     void everyFixtureIsValidAndInsideTheRoutingExtract() throws java.io.IOException {
         JsonNode bbox = jsonMapper.readTree(Contracts.DIR.resolve("fixtures/bbox.json").toFile());
-        List<java.nio.file.Path> fixtures;
-        try (var files = java.nio.file.Files.list(Contracts.DIR.resolve("fixtures"))) {
-            fixtures = files.filter(f -> f.toString().endsWith(".json") && !f.getFileName().toString().equals("bbox.json"))
-                    .toList();
-        }
-
+        List<java.nio.file.Path> fixtures = fixtureFiles();
         assertThat(fixtures).isNotEmpty();
         for (java.nio.file.Path fixture : fixtures) {
             List<FixtureLoader.FixtureHospital> entries = jsonMapper.readValue(fixture.toFile(), new TypeReference<>() {

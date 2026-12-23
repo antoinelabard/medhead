@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Tenue en charge de POST /api/v1/recommendations (AD-16), lancé par tests/load/run.sh.
+  setUp : jeton medhead-load-test obtenu une fois (30 min), référentiel et emprise lus pour varier les requêtes.
+  Modèle ouvert : montée de 0 à ${rate} req/s pendant ${rampUp} s, puis palier de ${hold} s ; un modèle fermé
+  masquerait la latence quand le service ralentit. Chaque arrivée est un nouveau fil, donc une nouvelle connexion
+  TCP : la latence mesurée comprend une ouverture de connexion par requête, à la différence d'un client à pool de
+  connexions (la story 6 décide s'il faut changer).
+  Libellés : recommendation (nominale), recommendation-degraded (vol d'oiseau), recommendation-not-requested
+  (réservation non accusée), recommendation-degraded-not-requested (les deux) ; comptés à part, pas comme erreurs
+  HTTP (AD-8). Propriétés (-J) : rampUp, hold, rate (défauts 120, 300, 800), host, port, keycloakUrl.
+-->
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="Tenue en charge : recommandation">
+      <boolProp name="TestPlan.functional_mode">false</boolProp>
+      <boolProp name="TestPlan.serialize_threadgroups">false</boolProp>
+      <boolProp name="TestPlan.tearDown_on_shutdown">true</boolProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments">
+        <collectionProp name="Arguments.arguments"/>
+      </elementProp>
+    </TestPlan>
+    <hashTree>
+      <SetupThreadGroup guiclass="SetupThreadGroupGui" testclass="SetupThreadGroup" testname="setUp : jeton">
+        <stringProp name="ThreadGroup.on_sample_error">stoptestnow</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+        <stringProp name="ThreadGroup.num_threads">1</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">0</stringProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+      </SetupThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="token">
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">import groovy.json.JsonSlurper
+import java.net.URI
+import java.net.URLEncoder
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.charset.StandardCharsets
+import java.time.Duration
+
+// Spécialités du référentiel (toutes offertes par load-2000) et emprise de l&apos;extrait OSRM.
+def slurper = new JsonSlurper()
+props.put(&apos;medhead.specialties&apos;, slurper.parse(new File(&apos;/opt/medhead/specialties.json&apos;))*.code as String[])
+def bbox = slurper.parse(new File(&apos;/opt/medhead/bbox.json&apos;))
+props.put(&apos;medhead.bbox&apos;, [bbox.minLatitude, bbox.maxLatitude, bbox.minLongitude, bbox.maxLongitude] as double[])
+
+// Ni le secret ni le jeton ne sont écrits dans la réponse, le message ou le journal.
+def secret = System.getenv(&apos;MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET&apos;)
+if (!secret) {
+    SampleResult.successful = false
+    SampleResult.responseCode = &apos;no-secret&apos;
+    SampleResult.responseMessage = &apos;MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET absent&apos;
+    log.error(&apos;MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET absent : aucun tir&apos;)
+    return null
+}
+def url = props.getProperty(&apos;keycloakUrl&apos;, &apos;http://keycloak:8080&apos;) + &apos;/auth/realms/medhead/protocol/openid-connect/token&apos;
+def form = &apos;grant_type=client_credentials&amp;client_id=medhead-load-test&amp;client_secret=&apos; + URLEncoder.encode(secret, StandardCharsets.UTF_8)
+try {
+    def client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+    def request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(10))
+            .header(&apos;Content-Type&apos;, &apos;application/x-www-form-urlencoded&apos;)
+            .POST(HttpRequest.BodyPublishers.ofString(form)).build()
+    def response = client.send(request, HttpResponse.BodyHandlers.ofString())
+    SampleResult.responseCode = String.valueOf(response.statusCode())
+    if (response.statusCode() == 200) {
+        props.put(&apos;medhead.token&apos;, new JsonSlurper().parseText(response.body()).access_token)
+        SampleResult.responseMessage = &apos;OK&apos;
+    } else {
+        SampleResult.successful = false
+        SampleResult.responseMessage = &apos;Jeton refusé par Keycloak&apos;
+        log.error(&apos;Jeton medhead-load-test refusé par Keycloak : HTTP &apos; + response.statusCode())
+    }
+} catch (Exception e) {
+    SampleResult.successful = false
+    SampleResult.responseCode = &apos;keycloak-unreachable&apos;
+    SampleResult.responseMessage = e.class.simpleName
+    log.error(&apos;Keycloak injoignable : &apos; + e.class.simpleName)
+}
+return null</stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+      </hashTree>
+      <OpenModelThreadGroup guiclass="OpenModelThreadGroupGui" testclass="OpenModelThreadGroup" testname="recommandations">
+        <elementProp name="ThreadGroup.main_controller" elementType="OpenModelThreadGroupController"/>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <stringProp name="OpenModelThreadGroup.schedule">rate(0/s) random_arrivals(${__P(rampUp,120)} s) rate(${__P(rate,800)}/s) random_arrivals(${__P(hold,300)} s) pause(10 s)</stringProp>
+        <stringProp name="OpenModelThreadGroup.random_seed"></stringProp>
+      </OpenModelThreadGroup>
+      <hashTree>
+        <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="en-têtes">
+          <collectionProp name="HeaderManager.headers">
+            <elementProp name="" elementType="Header">
+              <stringProp name="Header.name">Authorization</stringProp>
+              <stringProp name="Header.value">Bearer ${__P(medhead.token)}</stringProp>
+            </elementProp>
+            <elementProp name="" elementType="Header">
+              <stringProp name="Header.name">Content-Type</stringProp>
+              <stringProp name="Header.value">application/json</stringProp>
+            </elementProp>
+          </collectionProp>
+        </HeaderManager>
+        <hashTree/>
+        <JSR223PreProcessor guiclass="TestBeanGUI" testclass="JSR223PreProcessor" testname="urgence tirée au hasard">
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// Spécialité du référentiel et position dans l&apos;emprise, tirées à chaque requête.
+def random = java.util.concurrent.ThreadLocalRandom.current()
+String[] codes = props.get(&apos;medhead.specialties&apos;)
+double[] bbox = props.get(&apos;medhead.bbox&apos;)
+vars.put(&apos;specialty&apos;, codes[random.nextInt(codes.length)])
+vars.put(&apos;latitude&apos;, String.format(Locale.ROOT, &apos;%.5f&apos;, bbox[0] + random.nextDouble() * (bbox[1] - bbox[0])))
+vars.put(&apos;longitude&apos;, String.format(Locale.ROOT, &apos;%.5f&apos;, bbox[2] + random.nextDouble() * (bbox[3] - bbox[2])))</stringProp>
+        </JSR223PreProcessor>
+        <hashTree/>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="recommendation">
+          <stringProp name="HTTPSampler.domain">${__P(host,recommendation-service-load)}</stringProp>
+          <stringProp name="HTTPSampler.port">${__P(port,8080)}</stringProp>
+          <stringProp name="HTTPSampler.protocol">http</stringProp>
+          <stringProp name="HTTPSampler.path">/api/v1/recommendations</stringProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <stringProp name="HTTPSampler.contentEncoding">UTF-8</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">false</boolProp>
+          <boolProp name="HTTPSampler.auto_redirects">false</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <stringProp name="HTTPSampler.connect_timeout">2000</stringProp>
+          <stringProp name="HTTPSampler.response_timeout">5000</stringProp>
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">{&quot;specialty&quot;:&quot;${specialty}&quot;,&quot;latitude&quot;:${latitude},&quot;longitude&quot;:${longitude}}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <JSR223PostProcessor guiclass="TestBeanGUI" testclass="JSR223PostProcessor" testname="libellé degraded / not-requested">
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="filename"></stringProp>
+            <stringProp name="parameters"></stringProp>
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="script">// Jeton refusé (401/403) : tir arrêté tôt, sans rapport trompeur.
+if (prev.getResponseCode() == &apos;401&apos; || prev.getResponseCode() == &apos;403&apos;) {
+    if (props.putIfAbsent(&apos;medhead.rejected&apos;, prev.getResponseCode()) == null) {
+        log.error(&quot;Jeton refusé par l&apos;instance mesurée : HTTP &quot; + prev.getResponseCode() + &quot;, arrêt du tir&quot;)
+    }
+    prev.setStopTestNow(true)
+}
+// Réponses 200 seulement : degraded (AD-8) et not-requested (AD-5) ont leur propre libellé.
+if (prev.isSuccessful()) {
+    String body = prev.getResponseDataAsString()
+    boolean degraded = body.contains(&apos;&quot;degraded&quot;:true&apos;)
+    boolean notRequested = body.contains(&apos;&quot;reservation&quot;:&quot;not-requested&quot;&apos;)
+    if (degraded || notRequested) {
+        prev.setSampleLabel(&apos;recommendation&apos; + (degraded ? &apos;-degraded&apos; : &apos;&apos;) + (notRequested ? &apos;-not-requested&apos; : &apos;&apos;))
+    }
+}</stringProp>
+          </JSR223PostProcessor>
+          <hashTree/>
+        </hashTree>
+      </hashTree>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>
