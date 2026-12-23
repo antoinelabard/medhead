@@ -64,7 +64,7 @@ services:
   # Bus d'événements (AD-3) : KRaft un nœud, auto-création désactivée, joignable uniquement sur backend.
   kafka:
     image: apache/kafka:4.4.0
-    profiles: [app]
+    profiles: [app, load]
     networks: [backend]
     environment:
       CLUSTER_ID: oX-Iz9rlR3SewdTHDQ89fg
@@ -99,7 +99,7 @@ services:
     image: medhead/kafka-init:${MEDHEAD_IMAGE_TAG:-local}
     build:
       context: infra/kafka
-    profiles: [app]
+    profiles: [app, load]
     networks: [backend]
     # Le fichier du dépôt fait foi : une modification de topics.yaml s'applique sans reconstruire l'image.
     volumes:
@@ -109,7 +109,8 @@ services:
         condition: service_healthy
     restart: "no"
 
-  recommendation-service:
+  # Instance servie par edge (profil app) ; recommendation-service-load en reprend la définition (ancre).
+  recommendation-service: &recommendation-service
     image: medhead/recommendation-service:${MEDHEAD_IMAGE_TAG:-local}
     build:
       context: .
@@ -143,12 +144,45 @@ services:
     healthcheck: *java-readiness
     restart: unless-stopped
 
+  # Instance mesurée par la tenue en charge (AD-16) : même image et même configuration que recommendation-service,
+  # limitée à 2 CPU et 1 Go, joignable seulement sur backend, jamais par edge. Lancée par tests/load/run.sh dans
+  # le projet Compose medhead-load, à part de la pile de démonstration.
+  recommendation-service-load:
+    <<: *recommendation-service
+    profiles: [load]
+    cpus: 2
+    mem_limit: 1g
+    # Jamais redémarrée : une instance tuée (mémoire) invaliderait la mesure ; run.sh le détecte et le signale.
+    restart: "no"
+
+  # JMeter 5.6.3 (AD-16), lancé par tests/load/run.sh avec « docker compose run » ; jeton medhead-load-test obtenu
+  # auprès de Keycloak sur backend avec le secret de .env, jamais écrit dans les résultats.
+  jmeter:
+    image: medhead/jmeter:${MEDHEAD_IMAGE_TAG:-local}
+    build:
+      context: tests/load
+    profiles: [load]
+    networks: [backend]
+    # Le modèle ouvert ouvre une connexion par arrivée : sans réemploi des ports en TIME_WAIT, le client épuise
+    # ses ports éphémères (BindException) bien avant le service.
+    sysctls:
+      net.ipv4.ip_local_port_range: "1024 65535"
+      net.ipv4.tcp_tw_reuse: "1"
+    environment:
+      MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET: ${MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET:?MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET doit être défini dans .env (copier .env.example)}
+    volumes:
+      - ./tests/load/recommendation.jmx:/opt/medhead/recommendation.jmx:ro
+      - ./contracts/reference/specialties.json:/opt/medhead/specialties.json:ro
+      - ./contracts/fixtures/bbox.json:/opt/medhead/bbox.json:ro
+      - load-results:/results
+    restart: "no"
+
   # Fournisseur d'identité unique (AD-10) : realm medhead versionné sans secret, importé au démarrage ; servi par
   # edge sous /auth avec l'URL publique comme émetteur ; les services lisent les clés en interne.
   # Stockage dev-file propre à Keycloak (jamais la base d'un service métier) ; aucun compte d'administration.
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
-    profiles: [app]
+    profiles: [app, load]
     command: ["start-dev", "--import-realm"]
     networks: [backend]
     environment:
@@ -174,7 +208,7 @@ services:
   # Ne connaît pas les hôpitaux ; joignable seulement sur backend.
   routing-service:
     image: ghcr.io/antoinelabard/medhead-osrm-data:2026-12-14.1
-    profiles: [app]
+    profiles: [app, load]
     networks: [backend]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:5000/nearest/v1/driving/-0.1276,51.5072"]
@@ -187,7 +221,7 @@ services:
   # Base de hospital-registry seul (AD-13) ; le mot de passe vient de .env, jamais du dépôt.
   postgres:
     image: postgres:18.7-alpine
-    profiles: [app]
+    profiles: [app, load]
     networks: [backend]
     environment:
       POSTGRES_DB: medhead
@@ -211,7 +245,7 @@ services:
     build:
       context: .
       dockerfile: services/hospital-registry/Dockerfile
-    profiles: [app]
+    profiles: [app, load]
     networks: [backend]
     depends_on:
       kafka-init:
@@ -239,3 +273,5 @@ volumes:
   edge-certs: {}
   kafka-data: {}
   postgres-data: {}
+  # Résultats de JMeter (profil load), copiés dans tests/load/results/ par tests/load/run.sh.
+  load-results: {}
