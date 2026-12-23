@@ -68,3 +68,7 @@ Le comité dispose d'une mesure reproductible et observable de la tenue en charg
 - Decision: 2026-12-21 — instance mesurée limitée à 2 CPU et 1 Go.
 - Decision: 2026-12-21 — ordre : la mesure d'abord (traceur : jeu `load-2000`, profil `load`, plan JMeter, premier rapport sur la PoC telle quelle), puis la supervision, les optimisations guidées par les chiffres, les reports retenus et un refactor sweep.
 - Constat 2026-12-21 : `recommendation-service` n'expose encore que `health` et `metrics`, sans histogramme ; ni profils `observability` et `load`, ni jeu `load-2000`, ni `tests/load/` ; la remise des lits existe (`MEDHEAD_HOSPITAL_REGISTRY_BED_REPLENISH`, désactivée par défaut).
+- Decision: 2026-12-21 — découpage en 7 stories enchaînées (1 → 7, fichiers partagés : `compose.yaml`, configuration de `recommendation-service`, readme) ; traceur : story 1, « Un premier tir JMeter mesure la PoC telle quelle » ; la story 6 (optimisations) est raffinée une fois les chiffres connus.
+- Decision: 2026-12-21 — l'agent lance les tirs de charge pendant le build ; le rapport final est versionné sous `tests/load/` avec la configuration du tir.
+- Decision: 2026-12-21 — seul `recommendation-service` expose `/actuator/prometheus` dans cet epic ; écart assumé avec AD-15 (« chaque service »), la supervision de tous les services revenant à la fondation production-ready.
+- Decision: 2026-12-21 — un tir ne compte que sans réponse `degraded` et avec moins de 1 % de `not-requested` au palier de 800 req/s (AD-8).
