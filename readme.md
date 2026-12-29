@@ -322,7 +322,24 @@ Le jeton n'accompagne que les appels de la page vers `/api/` (intercepteur de la
 
 ### Tenue en charge
 
-À compléter : preuve et mesure de la tenue en charge de l'API.
+En cours (premier tir livré, sans optimisation) :
+
+- jeu `contracts/fixtures/load-2000.json` : 2 000 hôpitaux factices (codes `load-0001` à `load-2000`, sans `hospitalId`), positions dans l'emprise `contracts/fixtures/bbox.json`, 5 à 50 lits, 3 à 8 spécialités du référentiel ; chaque spécialité du référentiel est offerte par au moins 20 hôpitaux (vérifié par le générateur, qui échoue sinon ; 25 au moins avec les 80 codes actuels du référentiel). Produit par `java tests/load/generate-load-fixtures.java` (depuis la racine du dépôt, sans dépendance), graine fixe `20261221` : relancer le générateur redonne le même fichier ;
+- profil Compose `load` : `recommendation-service-load`, instance mesurée de la même image que `recommendation-service`, limitée à 2 CPU et 1 Go, sur le seul réseau `backend` (jamais servie par `edge`), et `jmeter` (JMeter 5.6.3 sur JRE 21, image `tests/load/Dockerfile`, archive vérifiée par sa somme SHA-512). Kafka, PostgreSQL, Keycloak, OSRM et `hospital-registry` sont dans les profils `app` et `load` ; `edge` et `frontend` restent dans `app` seul ;
+- plan `tests/load/recommendation.jmx` : jeton `medhead-load-test` demandé une fois au début, valable 30 min : `run.sh` refuse une montée + un palier de plus de 1 740 s (29 min), puis modèle ouvert (`Open Model Thread Group`) : montée de 0 à 800 req/s en 2 min, puis palier de 5 min à 800 req/s. Chaque requête tire une spécialité du référentiel et une position dans l'emprise. Les réponses `degraded` (vol d'oiseau) et `not-requested` (réservation non accusée) ont leur propre libellé dans le rapport (`recommendation-degraded`, `recommendation-not-requested`, `recommendation-degraded-not-requested`) et ne comptent pas comme erreurs HTTP. Chaque arrivée du modèle ouvert ouvre une nouvelle connexion TCP : la latence mesurée comprend une ouverture de connexion par requête, à la différence d'un client à pool de connexions (la story 6 décide s'il faut changer).
+
+Lancer un tir (`.env` rempli, voir [Démarrer la PoC](#démarrer-la-poc)) :
+
+```bash
+tests/load/run.sh                                   # montée 120 s, palier 300 s, 800 req/s
+tests/load/run.sh --ramp-up 60 --hold 600 --rate 800 --keep
+```
+
+Le tir tourne dans un projet Compose à part, `medhead-load` (volumes et réseaux propres) : la pile de démonstration (projet `medhead`) n'est jamais touchée. Elle partage toutefois les processeurs de la machine : pour un tir dont les chiffres comptent, arrêter la pile de démonstration (`docker compose --profile app down`) et les autres charges lourdes. `run.sh` vérifie que `MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET` est défini, construit les images avec l'étiquette `load` (celles de la démonstration ne sont pas réétiquetées), démarre le registre avec les jeux `scenario` et `load-2000` et la remise des lits active, attend que l'outbox soit relayée vers Kafka (3 min au plus, sinon échec sans tir), puis que l'instance mesurée soit prête, joue le plan et produit le rapport. En fin de tir, réussi ou non, le projet est supprimé (`down -v`) ; `--keep` le laisse démarré pour inspection (`docker compose -p medhead-load --profile load down -v` ensuite). Un jeton refusé (par Keycloak, ou 401/403 de l'instance) arrête le tir sans rapport.
+
+Lire le rapport : `tests/load/results/<horodatage>/report/index.html` (dossier ignoré par git), avec le résultat brut (`results.jtl`, CSV sans corps de réponse), le journal de JMeter et `run.txt` (commit, arguments, processeurs, mémoire et conteneurs en cours d'exécution pendant le tir). Le rapport ne couvre que le palier (montée et demande de jeton écartées) : p95 et p99 (colonnes « 95th pct » et « 99th pct » du tableau Statistics), débit, taux d'erreur, et le nombre de réponses de chaque libellé. La ligne Total compte aussi les réponses `degraded` et `not-requested` ; la ligne `recommendation` ne compte que les réponses nominales, dont `run.sh` affiche aussi p95 et p99. Un tir valide n'a aucune réponse `degraded`. `run.sh` résume ces chiffres et dit si le critère est tenu : débit visé atteint (à 5 % près), palier complet (au moins 90 % des requêtes attendues), p99 < 200 ms, moins de 1 % d'erreurs, aucune réponse `degraded`, moins de 1 % de `not-requested`, et instance mesurée ni tuée (mémoire) ni redémarrée pendant le tir (elle n'est jamais redémarrée automatiquement). Si JMeter ne s'arrête pas dans les 3 min qui suivent la fin du palier (service saturé, fils accumulés), `run.sh` l'arrête et produit le rapport des résultats partiels. Le rapport est produit même quand le critère n'est pas tenu. Ni le secret ni le jeton ne sont écrits dans les résultats ; `run.sh` le vérifie et supprime le dossier sinon.
+
+Machine des mesures : poste de développement à 4 CPU et 15 Go de mémoire, partagés par JMeter, Kafka, PostgreSQL, Keycloak, OSRM, `hospital-registry` et l'instance mesurée (seule limitée) ; les chiffres en dépendent. Le tir n'est jamais joué en CI.
 
 ### Documentation et reporting
 

@@ -16,3 +16,6 @@ frontend/src/app/api/generated/
 tests/e2e/playwright-report/
 tests/e2e/test-results/
 tests/e2e/results/
+
+# Résultats des tirs de charge (tests/load/run.sh)
+tests/load/results/
