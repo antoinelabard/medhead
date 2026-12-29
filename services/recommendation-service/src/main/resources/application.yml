@@ -43,9 +43,10 @@ management:
       probes:
         enabled: true
       group:
-        # Prête seulement quand la copie locale est rattrapée (AD-7).
+        # Prête seulement quand la copie locale est rattrapée (AD-7) et que les préchauffages d'OSRM (toute
+        # l'emprise) et du chemin d'envoi Kafka ont réussi (warmUp, AD-8, AD-5).
         readiness:
-          include: readinessState,localView
+          include: readinessState,localView,warmUp
 
   # Latence HTTP en histogramme, avec un seuil à 200 ms (AD-15) : buckets exposés sur /actuator/prometheus, dont
   # le="0.2", pour les quantiles calculés par Prometheus. Limité à http.server.requests.

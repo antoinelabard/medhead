@@ -9,12 +9,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.medhead.recommendation.domain.CandidateHospital;
 import com.medhead.recommendation.domain.LocalHospitalView;
 import com.medhead.recommendation.support.Containers;
+import com.medhead.recommendation.support.Contracts;
 import com.medhead.recommendation.support.KafkaTopics;
 import com.medhead.recommendation.support.StateEventPublisher;
 import com.medhead.recommendation.support.TopicReader;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -25,6 +29,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.health.contributor.HealthIndicator;
+import org.springframework.boot.health.contributor.Status;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -45,7 +52,8 @@ import tools.jackson.databind.json.JsonMapper;
  * avec une réservation non confirmée dans le délai, qui aboutit après la reprise de Kafka, puis redevient normale.
  * Délais réels : 80 ms pour OSRM, 50 ms pour la publication. Les conteneurs partagés du reste de la suite ne sont
  * jamais coupés. Le test vit dans le paquet de l'adaptateur OSRM pour lire l'état de son disjoncteur ; le premier test
- * doit être la première recommandation du contexte, d'où l'ordre fixé.
+ * doit faire les premières recommandations du contexte, d'où l'ordre fixé : une fois l'instance prête (indicateur
+ * {@code warmUp}), elles partent de zones éloignées de l'emprise et passent par la route, réservation accusée (R3).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -57,10 +65,15 @@ class ResilienceTest {
     private static final GenericContainer<?> OSRM = Containers.newOsrm();
     /** Topic des demandes de réservation (AD-5), déclaré dans infra/kafka/topics.yaml. */
     private static final String RESERVATION_REQUESTED = "medhead.beds.bed-reservation-requested.v1";
+    /** Topic du préchauffage du chemin d'envoi, déclaré dans infra/kafka/topics.yaml. */
+    private static final String WARM_UP = "medhead.recommendation-service.warm-up.v1";
     /** Budget de réponse d'une recommandation pendant une panne : délai OSRM et délai de publication, avec marge. */
     private static final Duration BUDGET = Duration.ofMillis(500);
     private static final String NEAR_FRED_BROOKS = "{\"specialty\":\"cardiology\",\"latitude\":51.499,"
             + "\"longitude\":-0.119}";
+    /** Jeu road-vs-crow : Beckton plus proche à vol d'oiseau, Plumstead par la route. */
+    private static final String NEAR_THAMESMEAD = "{\"specialty\":\"neurosurgery\",\"latitude\":51.504,"
+            + "\"longitude\":0.116}";
 
     static {
         OSRM.start();
@@ -89,6 +102,10 @@ class ResilienceTest {
     @Autowired
     private OsrmTravelDistance osrm;
 
+    @Autowired
+    @Qualifier("warmUp")
+    private HealthIndicator warmUp;
+
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     @BeforeEach
@@ -96,9 +113,10 @@ class ResilienceTest {
         if (view.candidates().stream().anyMatch(h -> h.name().equals("Hôpital Fred Brooks"))) {
             return;
         }
-        Set<UUID> published;
+        Set<UUID> published = new HashSet<>();
         try (StateEventPublisher publisher = new StateEventPublisher(KAFKA.getBootstrapServers())) {
-            published = Set.copyOf(publisher.publishFixture("scenario"));
+            published.addAll(publisher.publishFixture("scenario"));
+            published.addAll(publisher.publishFixture("road-vs-crow"));
         }
         await().atMost(Duration.ofSeconds(20)).until(() -> view.candidates().stream()
                 .map(CandidateHospital::hospitalId).filter(published::contains).count() == published.size());
@@ -112,10 +130,39 @@ class ResilienceTest {
 
     @Test
     @Order(1)
-    void theFirstRecommendationAfterStartupUsesTheRoadThanksToTheWarmUp() throws Exception {
-        JsonNode response = recommend();
+    void theFirstRecommendationsAfterStartupUseTheRoadAndAreRequestedAnywhereInTheArea() throws Exception {
+        // Trafic seulement une fois prête (readiness) : copie rattrapée et préchauffages réussis.
+        await().atMost(Duration.ofSeconds(30)).until(() -> warmUp.health().getStatus().equals(Status.UP));
+        List<String> recommendationIds = new ArrayList<>();
 
-        assertThat(response.get("degraded").asBoolean()).isFalse();
+        // Près de Thamesmead (F17) : par la route, Plumstead, et non Beckton, plus proche à vol d'oiseau.
+        JsonNode thamesmead = recommend(NEAR_THAMESMEAD);
+        assertThat(thamesmead.get("hospital").get("name").asString()).isEqualTo("Hôpital de Plumstead");
+        assertRoadAndRequested(thamesmead, recommendationIds);
+        // Zones éloignées les unes des autres et du centre : nord-ouest, sud, est, ouest, puis le centre.
+        for (String body : List.of(cardiologyAt(51.590, -0.335), cardiologyAt(51.372, -0.098),
+                cardiologyAt(51.577, 0.183), cardiologyAt(51.471, -0.452), NEAR_FRED_BROOKS)) {
+            assertRoadAndRequested(recommend(body), recommendationIds);
+        }
+
+        // Topic des demandes : seuls les messages des recommandations, aucun message de préchauffage.
+        List<String> requested = TopicReader.readAll(KAFKA.getBootstrapServers(), RESERVATION_REQUESTED).stream()
+                .map(r -> jsonMapper.readTree(r.value()).path("recommendationId").asString(null)).toList();
+        assertThat(requested).containsExactlyInAnyOrderElementsOf(recommendationIds);
+        // Le préchauffage a écrit sur son topic dédié, au format de son contrat.
+        assertThat(TopicReader.readAll(KAFKA.getBootstrapServers(), WARM_UP)).isNotEmpty().allSatisfy(r ->
+                assertThat(Contracts.eventSchema("recommendation-service-warm-up.v1")
+                        .validate(jsonMapper.readTree(r.value()))).isEmpty());
+    }
+
+    private static void assertRoadAndRequested(JsonNode response, List<String> recommendationIds) {
+        assertThat(response.get("degraded").asBoolean()).as("degraded").isFalse();
+        assertThat(response.get("reservation").asString()).as("reservation").isEqualTo("requested");
+        recommendationIds.add(response.get("recommendationId").asString());
+    }
+
+    private static String cardiologyAt(double latitude, double longitude) {
+        return "{\"specialty\":\"cardiology\",\"latitude\":%s,\"longitude\":%s}".formatted(latitude, longitude);
     }
 
     @Test
@@ -172,8 +219,12 @@ class ResilienceTest {
     }
 
     private JsonNode recommend() throws Exception {
+        return recommend(NEAR_FRED_BROOKS);
+    }
+
+    private JsonNode recommend(String request) throws Exception {
         String body = mockMvc.perform(post("/api/v1/recommendations").with(dispatcher())
-                        .contentType(MediaType.APPLICATION_JSON).content(NEAR_FRED_BROOKS))
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return jsonMapper.readTree(body);

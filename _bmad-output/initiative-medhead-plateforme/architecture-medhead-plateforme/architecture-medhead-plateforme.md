@@ -75,6 +75,9 @@ flowchart LR
 | `medhead.beds.bed-reservation-requested.v1` | `{recommendationId, hospitalId, specialty, requestedAt}` |
 | `medhead.beds.bed-reservation-confirmed.v1` | `{recommendationId, hospitalId, decidedAt}` |
 | `medhead.beds.bed-reservation-rejected.v1` | `{recommendationId, hospitalId, reason, decidedAt}` |
+| `medhead.recommendation-service.warm-up.v1` | `{sentAt}` |
+
+- **Note (2026-12-23) :** `medhead.recommendation-service.warm-up.v1` (story « L'instance est chaude avant la première requête » de epic-tenue-en-charge) n'a aucun lecteur : il sert au seul préchauffage du chemin d'envoi de `recommendation-service`, un message accusé à chaque démarrage avant la readiness (connexion au leader, identifiant du producteur idempotent), sans message factice sur le topic des demandes. Sans clé (aucun hôpital), une partition, suppression après 1 heure ; schéma `contracts/events/recommendation-service-warm-up.v1.schema.json`.
 
 ### AD-5 — Cycle de réservation [ADOPTED]
 
