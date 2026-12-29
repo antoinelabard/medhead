@@ -15,7 +15,8 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.RestClient;
 
 /**
- * Vérifie les métriques et les sondes sur le port de gestion, et l'absence d'Actuator sur le port applicatif.
+ * Vérifie les métriques (dont l'export Prometheus) et les sondes sur le port de gestion, et l'absence d'Actuator sur
+ * le port applicatif.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "management.server.port=0")
 class ManagementEndpointsTest extends IntegrationTest {
@@ -47,11 +48,31 @@ class ManagementEndpointsTest extends IntegrationTest {
     }
 
     @Test
+    void prometheusExposesTheLatencyHistogramWithItsThresholdAndTheBusinessMetrics() {
+        // Une requête sur le port applicatif crée la mesure http.server.requests.
+        client.get().uri("http://localhost:" + serverPort + "/api/v1/specialties").retrieve().toBodilessEntity();
+
+        var prometheus = await().atMost(Duration.ofSeconds(10)).until(
+                () -> client.get().uri("http://localhost:" + managementPort + "/actuator/prometheus")
+                        .retrieve().toEntity(String.class),
+                r -> r.getStatusCode().value() == 200 && r.getBody() != null
+                        && r.getBody().contains("http_server_requests_seconds_bucket{"));
+
+        // Histogramme de latence avec le seuil de 200 ms (AD-15), métrique métier préfixée medhead_ avec son service.
+        assertThat(prometheus.getBody())
+                .containsPattern("(?m)^http_server_requests_seconds_bucket\\{[^}]*le=\"0\\.2\"[^}]*\\} ")
+                .containsPattern(
+                        "(?m)^medhead_reservation_publish_failures_total\\{[^}]*service=\"recommendation-service\"");
+    }
+
+    @Test
     void actuatorIsNotServedOnTheApplicationPort() {
         assertThat(managementPort).isNotEqualTo(serverPort);
-        var response = client.get().uri("http://localhost:" + serverPort + "/actuator/metrics")
-                .retrieve().toEntity(String.class);
+        for (var path : new String[] {"/actuator/metrics", "/actuator/prometheus"}) {
+            var response = client.get().uri("http://localhost:" + serverPort + path)
+                    .retrieve().toEntity(String.class);
 
-        assertThat(response.getStatusCode().value()).isEqualTo(404);
+            assertThat(response.getStatusCode().value()).as(path).isEqualTo(404);
+        }
     }
 }

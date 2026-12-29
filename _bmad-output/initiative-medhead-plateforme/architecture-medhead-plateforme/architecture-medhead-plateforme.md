@@ -130,6 +130,7 @@ sequenceDiagram
 - **Binds:** poc-R5, poc-R6 ; R2
 - **Prevents:** un service, une sonde ou une métrique joignable de l'extérieur ; deux configurations de proxy ; une image front à reconstruire au passage à la passerelle.
 - **Rule:** seul le conteneur `edge` publie un port (443, TLS). En PoC c'est un nginx configuré dans `infra/edge/` : `/` vers `frontend`, `/api/` vers `recommendation-service` sans réécriture de chemin, `/auth/` vers Keycloak. L'image `frontend` est un nginx non root qui sert uniquement les fichiers statiques en HTTP sur 8080. Chaque service sert ses chemins complets `/api/v1/…` ; Actuator écoute sur le port de gestion 8081, jamais routé par `edge`. Dans le socle, une passerelle dédiée remplace `edge` (routage, TLS, limitation de débit) sans toucher à `frontend`.
+- **Note (2026-12-29) :** exception limitée au projet Compose `medhead-load` (profil `observability`, story « Grafana montre la charge en direct ») : Grafana y publie son port sur `127.0.0.1` seulement (`MEDHEAD_GRAFANA_PORT`, 3000 par défaut), lecteur anonyme en lecture seule, sans connexion ; Prometheus n'est pas publié. Le profil `app` ne publie toujours que `edge`.
 
 ### AD-12 — Contrat REST [ADOPTED]
 

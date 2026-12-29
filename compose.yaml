@@ -177,6 +177,59 @@ services:
       - load-results:/results
     restart: "no"
 
+  # Supervision de la tenue en charge (AD-15), dans ses propres conteneurs, à part de l'instance mesurée. Lancée par
+  # tests/load/run.sh avec le profil load, dans le projet medhead-load. Prometheus collecte recommendation-service-load
+  # sur backend ; il n'est pas publié sur l'hôte. Une cible arrêtée apparaît « down » sans rendre Prometheus malade.
+  prometheus:
+    image: prom/prometheus:v3.13.7
+    profiles: [observability]
+    networks: [backend, observability]
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 6
+    restart: unless-stopped
+
+  # Grafana : source et tableau de bord versionnés dans infra/grafana/, provisionnés au démarrage, non modifiables.
+  # Publié sur 127.0.0.1 seulement ; lecteur anonyme en lecture seule, ni formulaire de connexion ni authentification
+  # basique : aucun accès d'administration joignable. Sur le seul réseau observability (backend est interne).
+  grafana:
+    image: grafana/grafana:13.4.1
+    profiles: [observability]
+    networks: [observability]
+    ports:
+      - "127.0.0.1:${MEDHEAD_GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/tenue-en-charge.json
+    volumes:
+      # Sous-dossiers montés un à un : ceux de l'image (plugins, alerting) restent présents, vides.
+      - ./infra/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./infra/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./infra/grafana/dashboards:/etc/grafana/dashboards:ro
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 6
+    restart: unless-stopped
+
   # Fournisseur d'identité unique (AD-10) : realm medhead versionné sans secret, importé au démarrage ; servi par
   # edge sous /auth avec l'URL publique comme émetteur ; les services lisent les clés en interne.
   # Stockage dev-file propre à Keycloak (jamais la base d'un service métier) ; aucun compte d'administration.
@@ -268,6 +321,8 @@ networks:
   # Interne : aucune sortie hors de Docker ; seul edge fait le pont avec l'hôte.
   backend:
     internal: true
+  # Supervision (profil observability) : Grafana y publie son port sur 127.0.0.1 ; Prometheus fait le pont avec backend.
+  observability: {}
 
 volumes:
   edge-certs: {}

@@ -37,7 +37,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,metrics
+        include: health,metrics,prometheus
   endpoint:
     health:
       probes:
@@ -46,6 +46,15 @@ management:
         # Prête seulement quand la copie locale est rattrapée (AD-7).
         readiness:
           include: readinessState,localView
+
+  # Latence HTTP en histogramme, avec un seuil à 200 ms (AD-15) : buckets exposés sur /actuator/prometheus, dont
+  # le="0.2", pour les quantiles calculés par Prometheus. Limité à http.server.requests.
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 200ms
 
 logging:
   structured:

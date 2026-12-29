@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # Tir de charge JMeter contre une instance de recommendation-service limitée à 2 CPU et 1 Go (AD-16).
 #
-# Démarre le projet Compose medhead-load (profil load : jeux scenario et load-2000, remise des lits active), à part
-# de la pile de démonstration (projet medhead, jamais touchée), attend le relais de l'outbox puis la readiness,
-# joue tests/load/recommendation.jmx (montée puis palier), produit le rapport HTML JMeter du seul palier dans
-# tests/load/results/<horodatage>/report/, puis supprime le projet (down -v), même en cas d'échec.
+# Démarre le projet Compose medhead-load (profil load : jeux scenario et load-2000, remise des lits active ; profil
+# observability : Prometheus et Grafana), à part de la pile de démonstration (projet medhead, jamais touchée), attend
+# le relais de l'outbox puis la readiness, joue tests/load/recommendation.jmx (montée puis palier) en direct dans
+# Grafana, produit le rapport HTML JMeter du seul palier dans tests/load/results/<horodatage>/report/, puis supprime
+# le projet (down -v), même en cas d'échec.
 #
 # Usage : tests/load/run.sh [--ramp-up SECONDES] [--hold SECONDES] [--rate REQ_PAR_S] [--keep]
 #   --ramp-up  durée de la montée de 0 au débit visé (120 par défaut)
 #   --hold     durée du palier mesuré (300 par défaut)
 #   --rate     débit visé, en requêtes par seconde (800 par défaut)
 #   --keep     laisse le projet medhead-load démarré pour inspection
-#              (à supprimer ensuite : docker compose -p medhead-load --profile load down -v)
+#              (à supprimer ensuite : docker compose -p medhead-load --profile load --profile observability down -v)
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -70,7 +71,7 @@ export MEDHEAD_HOSPITAL_REGISTRY_FIXTURES=file:/app/fixtures/scenario.json,file:
 export MEDHEAD_HOSPITAL_REGISTRY_BED_REPLENISH=true
 export MEDHEAD_IMAGE_TAG=load
 
-compose() { docker compose -p "$PROJECT" --profile load "$@"; }
+compose() { docker compose -p "$PROJECT" --profile load --profile observability "$@"; }
 TEST_CONTAINER=$PROJECT-jmeter-test
 REPORT_CONTAINER=$PROJECT-jmeter-report
 
@@ -93,7 +94,7 @@ cleanup() {
     guard_results || status=1
     docker rm -f "$TEST_CONTAINER" "$REPORT_CONTAINER" >/dev/null 2>&1 || true
     if [ "$keep" = true ]; then
-        echo "Projet $PROJECT conservé (--keep). À supprimer : docker compose -p $PROJECT --profile load down -v"
+        echo "Projet $PROJECT conservé (--keep). À supprimer : docker compose -p $PROJECT --profile load --profile observability down -v"
     else
         echo "Suppression du projet $PROJECT…"
         compose down -v --remove-orphans >/dev/null 2>&1 || echo "run.sh : échec de la suppression de $PROJECT" >&2
@@ -121,6 +122,12 @@ while :; do
     [ $SECONDS -ge $deadline ] && die "outbox du registre non vidée après ${RELAY_TIMEOUT} s (lignes en attente : $pending). Aucun tir lancé."
     sleep 2
 done
+
+echo "Démarrage de la supervision (Prometheus, Grafana)…"
+compose up -d --wait --wait-timeout 120 grafana \
+    || die "Grafana n'a pas démarré (port de 127.0.0.1 déjà pris ? choisir un autre MEDHEAD_GRAFANA_PORT dans .env, 3000 par défaut). Aucun tir lancé."
+grafana_address=$(compose port grafana 3000 2>/dev/null || true)
+echo "Tableau de bord en direct : http://${grafana_address:-127.0.0.1:${MEDHEAD_GRAFANA_PORT:-3000}}/d/medhead-tenue-en-charge"
 
 echo "Démarrage de l'instance mesurée recommendation-service-load (2 CPU, 1 Go)…"
 compose up -d --wait --wait-timeout 300 recommendation-service-load
