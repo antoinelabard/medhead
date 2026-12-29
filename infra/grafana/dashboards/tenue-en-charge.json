@@ -1,0 +1,343 @@
+{
+  "uid": "medhead-tenue-en-charge",
+  "title": "MedHead : tenue en charge de recommendation-service",
+  "description": "Latence p95/p99, débit et erreurs de l'instance mesurée pendant un tir JMeter (tests/load/run.sh), face aux seuils de 200 ms et 800 req/s.",
+  "tags": [
+    "medhead",
+    "tenue-en-charge"
+  ],
+  "editable": false,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "refresh": "5s",
+  "timezone": "browser",
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m"
+    ]
+  },
+  "schemaVersion": 41,
+  "version": 1,
+  "links": [],
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Latence p95 et p99 (seuil 200 ms)",
+      "description": "Quantiles de http.server.requests sur POST /api/v1/recommendations, fenêtre glissante de 30 s, calculés par Prometheus depuis l'histogramme exposé par recommendation-service-load. Ligne rouge : 200 ms.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "medhead-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "line"
+            },
+            "axisSoftMax": 0.3
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.2
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "medhead-prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri=\"/api/v1/recommendations\"}[30s])))",
+          "legendFormat": "p95",
+          "range": true,
+          "refId": "A",
+          "interval": ""
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "medhead-prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{uri=\"/api/v1/recommendations\"}[30s])))",
+          "legendFormat": "p99",
+          "range": true,
+          "refId": "B",
+          "interval": ""
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Débit (cible 800 req/s)",
+      "description": "Requêtes par seconde sur /api/v1/recommendations, toutes réponses confondues, fenêtre de 30 s. Ligne : 800 req/s.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "medhead-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "line"
+            },
+            "axisSoftMax": 900
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "blue",
+                "value": 800
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "medhead-prometheus"
+          },
+          "expr": "sum(rate(http_server_requests_seconds_count{uri=\"/api/v1/recommendations\"}[30s]))",
+          "legendFormat": "débit",
+          "range": true,
+          "refId": "A",
+          "interval": ""
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Erreurs serveur (5xx)",
+      "description": "Part des réponses 5xx (outcome SERVER_ERROR) sur /api/v1/recommendations, fenêtre de 30 s. Ligne : 1 %. Les réponses degraded et not-requested sont des 200 : elles ne comptent que dans le rapport JMeter.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "medhead-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "line"
+            },
+            "axisSoftMax": 0.05
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.01
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "medhead-prometheus"
+          },
+          "expr": "(sum(rate(http_server_requests_seconds_count{uri=\"/api/v1/recommendations\",outcome=\"SERVER_ERROR\"}[30s])) or vector(0)) / sum(rate(http_server_requests_seconds_count{uri=\"/api/v1/recommendations\"}[30s]))",
+          "legendFormat": "5xx",
+          "range": true,
+          "refId": "A",
+          "interval": ""
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Erreurs client (4xx), à part",
+      "description": "Part des réponses 4xx (outcome CLIENT_ERROR) sur /api/v1/recommendations, fenêtre de 30 s : requêtes refusées (validation, hors zone…), affichées à part des erreurs serveur.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "medhead-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "line"
+            },
+            "axisSoftMax": 0.05
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.01
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "medhead-prometheus"
+          },
+          "expr": "(sum(rate(http_server_requests_seconds_count{uri=\"/api/v1/recommendations\",outcome=\"CLIENT_ERROR\"}[30s])) or vector(0)) / sum(rate(http_server_requests_seconds_count{uri=\"/api/v1/recommendations\"}[30s]))",
+          "legendFormat": "4xx",
+          "range": true,
+          "refId": "A",
+          "interval": ""
+        }
+      ]
+    }
+  ]
+}

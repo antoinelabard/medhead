@@ -1,0 +1,14 @@
+# Tableaux de bord versionnés dans infra/grafana/dashboards/, chargés au démarrage, non modifiables depuis Grafana.
+apiVersion: 1
+
+providers:
+  - name: medhead
+    orgId: 1
+    folder: MedHead
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards
+      foldersFromFilesStructure: false

@@ -1,0 +1,12 @@
+# Prometheus de la tenue en charge (profil observability, AD-15) : collecte la seule instance mesurée,
+# recommendation-service-load, sur son port de gestion 8081 (jamais routé par edge). Aucune règle d'alerte.
+global:
+  scrape_interval: 5s
+  scrape_timeout: 4s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: recommendation-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["recommendation-service-load:8081"]
