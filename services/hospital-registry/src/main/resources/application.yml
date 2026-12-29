@@ -64,6 +64,12 @@ medhead:
       bed-replenish: ${MEDHEAD_HOSPITAL_REGISTRY_BED_REPLENISH:false}
     outbox:
       poll-interval: ${MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_POLL_INTERVAL:200ms}
+      # Purge des lignes relayées depuis plus longtemps que la rétention (F12) ; les non relayées restent.
+      purge:
+        retention: ${MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_PURGE_RETENTION:1h}
+        interval: ${MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_PURGE_INTERVAL:1m}
+        initial-delay: ${MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_PURGE_INITIAL_DELAY:1m}
+        batch-size: ${MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_PURGE_BATCH_SIZE:10000}
     # Chemins d'écriture et de lecture séparés (AD-13) ; la lecture vaut l'écriture par défaut.
     db:
       write:
