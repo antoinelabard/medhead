@@ -8,6 +8,10 @@ x-java-readiness: &java-readiness
   start_period: 30s
   retries: 6
 
+# Image Keycloak commune à keycloak et keycloak-load-test-client. infra/keycloak/load-test-client.sh se connecte en
+# « temp-admin », nom par défaut de l'admin d'amorçage de cette version : à revérifier à chaque changement d'image.
+x-keycloak-image: &keycloak-image quay.io/keycloak/keycloak:26.8.2
+
 services:
   # Génère une fois le certificat TLS de développement dans le volume edge-certs (jamais versionné).
   # Image déjà épinglée pour recommendation-service et livrée avec openssl : ni réseau ni paquet installé à l'exécution.
@@ -155,8 +159,29 @@ services:
     # Jamais redémarrée : une instance tuée (mémoire) invaliderait la mesure ; run.sh le détecte et le signale.
     restart: "no"
 
+  # Client de charge medhead-load-test (AD-10 : profil load seulement) : service ponctuel qui l'ajoute au realm
+  # medhead depuis infra/keycloak/medhead-load-test.json (versionné sans secret, partialImport en OVERWRITE : relancé,
+  # aucun doublon), avec le secret de .env, en s'authentifiant avec l'admin d'amorçage de Keycloak. Secrets en « :- »
+  # (« :? » ferait échouer Compose même sans le profil load) : le script refuse une valeur vide en nommant la variable.
+  keycloak-load-test-client:
+    image: *keycloak-image
+    profiles: [load]
+    networks: [backend]
+    entrypoint: ["bash", "/opt/medhead/load-test-client.sh"]
+    environment:
+      MEDHEAD_KEYCLOAK_ADMIN_PASSWORD: ${MEDHEAD_KEYCLOAK_ADMIN_PASSWORD:-}
+      MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET: ${MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET:-}
+    volumes:
+      - ./infra/keycloak/load-test-client.sh:/opt/medhead/load-test-client.sh:ro
+      - ./infra/keycloak/medhead-load-test.json:/opt/medhead/medhead-load-test.json:ro
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    restart: "no"
+
   # JMeter 5.6.3 (AD-16), lancé par tests/load/run.sh avec « docker compose run » ; jeton medhead-load-test obtenu
-  # auprès de Keycloak sur backend avec le secret de .env, jamais écrit dans les résultats.
+  # auprès de Keycloak sur backend avec le secret de .env, jamais écrit dans les résultats. Le client existe une fois
+  # keycloak-load-test-client terminé avec succès.
   jmeter:
     image: medhead/jmeter:${MEDHEAD_IMAGE_TAG:-local}
     build:
@@ -169,12 +194,17 @@ services:
       net.ipv4.ip_local_port_range: "1024 65535"
       net.ipv4.tcp_tw_reuse: "1"
     environment:
-      MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET: ${MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET:?MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET doit être défini dans .env (copier .env.example)}
+      MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET: ${MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET:-}
     volumes:
       - ./tests/load/recommendation.jmx:/opt/medhead/recommendation.jmx:ro
       - ./contracts/reference/specialties.json:/opt/medhead/specialties.json:ro
       - ./contracts/fixtures/bbox.json:/opt/medhead/bbox.json:ro
       - load-results:/results
+    # Pour un « docker compose run jmeter » sans --no-deps. tests/load/run.sh lance jmeter avec --no-deps : l'ordre y
+    # vient de son « compose run keycloak-load-test-client » explicite, avant le tir.
+    depends_on:
+      keycloak-load-test-client:
+        condition: service_completed_successfully
     restart: "no"
 
   # Supervision de la tenue en charge (AD-15), dans ses propres conteneurs, à part de l'instance mesurée. Lancée par
@@ -232,9 +262,14 @@ services:
 
   # Fournisseur d'identité unique (AD-10) : realm medhead versionné sans secret, importé au démarrage ; servi par
   # edge sous /auth avec l'URL publique comme émetteur ; les services lisent les clés en interne.
-  # Stockage dev-file propre à Keycloak (jamais la base d'un service métier) ; aucun compte d'administration.
+  # Stockage dev-file propre à Keycloak (jamais la base d'un service métier), sans volume : neuf à chaque création.
+  # Admin d'amorçage du realm master (« temp-admin », nom par défaut de Keycloak) créé seulement si
+  # MEDHEAD_KEYCLOAK_ADMIN_PASSWORD est défini : sans valeur, aucun compte d'administration. Pas de
+  # KC_BOOTSTRAP_ADMIN_USERNAME : avec un mot de passe vide, Keycloak refuserait de démarrer. Il ne sert qu'à
+  # keycloak-load-test-client ; edge n'expose ni console ni realm master.
+  # Le client de charge n'est pas dans le realm importé : seul le profil load l'ajoute.
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: *keycloak-image
     profiles: [app, load]
     command: ["start-dev", "--import-realm"]
     networks: [backend]
@@ -246,7 +281,7 @@ services:
       KC_HEALTH_ENABLED: "true"
       MEDHEAD_PUBLIC_URL: ${MEDHEAD_PUBLIC_URL:-https://localhost}
       MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD: ${MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD:?MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD doit être défini dans .env (copier .env.example)}
-      MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET: ${MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET:?MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET doit être défini dans .env (copier .env.example)}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${MEDHEAD_KEYCLOAK_ADMIN_PASSWORD:-}
     volumes:
       - ./infra/keycloak/medhead-realm.json:/opt/keycloak/data/import/medhead-realm.json:ro
     healthcheck:

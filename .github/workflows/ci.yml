@@ -177,6 +177,9 @@ jobs:
       # (non versionné) du runner, effacé avec lui. Le masquage ne couvre pas les artefacts : le rapport Playwright
       # (trace, contexte d'erreur) peut contenir le mot de passe de dispatcher, sans valeur une fois la pile détruite.
       # Chaque exécution tire un mot de passe neuf (openssl rand) ; un secret absent ou vide fait échouer le job.
+      # Le secret du client de charge et le mot de passe de l'admin d'amorçage de Keycloak restent vides dans ce .env :
+      # la pile app démarre sans eux, sans client medhead-load-test (AD-10) ni compte d'administration, et c'est ce que
+      # les E2E exercent. Le profil load n'est vérifié qu'en fin de job (« Client de charge avec le profil load »).
       # edge est publié sur 18443 et non 443 : le port 443 du runner est parfois déjà pris (« address already in
       # use », PR #42 et #45) ; l'URL publique suit, et les étapes suivantes lisent l'un et l'autre dans le .env.
       - name: Configuration de l'exécution (.env)
@@ -184,21 +187,22 @@ jobs:
           umask 077
           postgres="$(openssl rand -hex 24)"
           dispatcher="$(openssl rand -hex 24)"
-          load_test="$(openssl rand -hex 24)"
           echo "::add-mask::${postgres}"
           echo "::add-mask::${dispatcher}"
-          echo "::add-mask::${load_test}"
           sed -e "s/^MEDHEAD_POSTGRES_PASSWORD=.*/MEDHEAD_POSTGRES_PASSWORD=${postgres}/" \
             -e "s/^MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD=.*/MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD=${dispatcher}/" \
-            -e "s/^MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET=.*/MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET=${load_test}/" \
             -e "s|^MEDHEAD_EDGE_PORT=.*|MEDHEAD_EDGE_PORT=18443|" \
             -e "s|^MEDHEAD_PUBLIC_URL=.*|MEDHEAD_PUBLIC_URL=https://localhost:18443|" \
             .env.example > .env
           if ! grep -qx "MEDHEAD_EDGE_PORT=18443" .env || ! grep -qx "MEDHEAD_PUBLIC_URL=https://localhost:18443" .env; then
             echo "::error::MEDHEAD_EDGE_PORT ou MEDHEAD_PUBLIC_URL absent de .env.example"; exit 1
           fi
-          for variable in MEDHEAD_POSTGRES_PASSWORD MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET; do
+          for variable in MEDHEAD_POSTGRES_PASSWORD MEDHEAD_KEYCLOAK_DISPATCHER_PASSWORD; do
             grep -q "^${variable}=." .env || { echo "::error::${variable} absent de .env.example"; exit 1; }
+          done
+          for variable in MEDHEAD_KEYCLOAK_ADMIN_PASSWORD MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET; do
+            grep -qx "${variable}=" .env \
+              || { echo "::error::${variable} absent de .env.example ou non vide : la pile app doit démarrer sans"; exit 1; }
           done
 
       # --wait : le job échoue avant Playwright si un service ne devient pas sain (ou si un service ponctuel échoue).
@@ -231,6 +235,22 @@ jobs:
           fi
           exit "${status}"
 
+      # AD-10 : sans le profil load, le realm n'a pas le client medhead-load-test ; la demande client_credentials par
+      # edge est refusée (4xx, aucun jeton). Secret d'essai aléatoire, propre à l'étape ; le corps n'est pas affiché.
+      - name: Client de charge absent hors profil load
+        run: |
+          public_url="$(sed -n 's/^MEDHEAD_PUBLIC_URL=//p' .env)"
+          probe="$(openssl rand -hex 24)"
+          echo "::add-mask::${probe}"
+          status="$(curl -sk -o token.json -w '%{http_code}' "${public_url:-https://localhost}/auth/realms/medhead/protocol/openid-connect/token" \
+            -d grant_type=client_credentials -d client_id=medhead-load-test --data-urlencode "client_secret=${probe}")"
+          echo "Demande client_credentials pour medhead-load-test : HTTP ${status}"
+          if [[ "${status}" != 4?? ]] || jq -e 'has("access_token")' token.json >/dev/null 2>&1; then
+            rm -f token.json
+            echo "::error::medhead-load-test délivre un jeton sans le profil load (HTTP ${status})"; exit 1
+          fi
+          rm -f token.json
+
       # Connexion par la vraie page Keycloak : le mot de passe de dispatcher est lu dans le .env de l'exécution.
       - name: Tests (Playwright)
         working-directory: tests/e2e
@@ -249,6 +269,53 @@ jobs:
             tests/e2e/playwright-report/
             tests/e2e/results/
           if-no-files-found: warn
+
+      # Profil load (AD-10), après les E2E : admin d'amorçage et secret de charge tirés ici, masqués, gardés dans les
+      # variables de l'étape (jamais dans .env). keycloak est recréé avec l'admin : on vérifie par kcadm (dans le
+      # conteneur, mot de passe lu dans son environnement) qu'aucun client medhead-load-test n'existe, puis le vrai
+      # chemin d'ajout : keycloak-load-test-client lancé deux fois, jeton client_credentials délivré par edge (jamais
+      # affiché), un seul client, et refus du service ponctuel avec un secret de charge vide.
+      - name: Client de charge avec le profil load
+        run: |
+          set -euo pipefail
+          umask 077
+          admin="$(openssl rand -hex 24)"
+          load_test="$(openssl rand -hex 24)"
+          echo "::add-mask::${admin}"
+          echo "::add-mask::${load_test}"
+          export MEDHEAD_KEYCLOAK_ADMIN_PASSWORD="${admin}" MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET="${load_test}"
+          public_url="$(sed -n 's/^MEDHEAD_PUBLIC_URL=//p' .env)"
+          public_url="${public_url:-https://localhost}"
+          docker compose --profile app up -d --wait --wait-timeout 300 keycloak
+          load_test_clients() {
+            docker compose --profile app exec -T keycloak bash -c 'K=/opt/keycloak/bin/kcadm.sh
+              KC_CLI_PASSWORD="$KC_BOOTSTRAP_ADMIN_PASSWORD" $K config credentials --config /tmp/kcadm.config \
+                --server http://localhost:8080/auth --realm master --user temp-admin >/dev/null
+              $K get clients --config /tmp/kcadm.config -r medhead -q clientId=medhead-load-test --fields id' \
+              | jq 'length'
+          }
+          count="$(load_test_clients)"
+          if [[ "${count}" != 0 ]]; then
+            echo "::error::medhead-load-test présent avant le profil load (${count} client(s))"; exit 1
+          fi
+          docker compose --profile load run --rm -T keycloak-load-test-client
+          docker compose --profile load run --rm -T keycloak-load-test-client
+          status="$(printf '%s' "${load_test}" | curl -sk -o token.json -w '%{http_code}' \
+            "${public_url}/auth/realms/medhead/protocol/openid-connect/token" \
+            -d grant_type=client_credentials -d client_id=medhead-load-test --data-urlencode client_secret@-)"
+          token_ok="$(jq -r '(.access_token // "") | length > 0' token.json 2>/dev/null || echo false)"
+          rm -f token.json
+          echo "Demande client_credentials pour medhead-load-test avec le profil load : HTTP ${status}"
+          if [[ "${status}" != 200 || "${token_ok}" != true ]]; then
+            echo "::error::aucun jeton medhead-load-test après keycloak-load-test-client (HTTP ${status})"; exit 1
+          fi
+          count="$(load_test_clients)"
+          if [[ "${count}" != 1 ]]; then
+            echo "::error::${count} clients medhead-load-test après deux lancements : un seul attendu"; exit 1
+          fi
+          if MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET= docker compose --profile load run --rm -T keycloak-load-test-client; then
+            echo "::error::keycloak-load-test-client accepte un secret de charge vide"; exit 1
+          fi
 
       # Seulement si Playwright a tourné : sinon l'échec réel (pile non saine) resterait la seule erreur affichée.
       - name: Résumé des tests
