@@ -27,16 +27,13 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>Un disjoncteur entoure l'appel (AD-8) : à 50 % d'échecs sur les 10 derniers appels (5 au moins), il s'ouvre ;
  * ouvert, aucun appel n'est émis et la recommandation passe directement au vol d'oiseau. Après la durée d'ouverture,
- * deux appels d'essai décident de sa fermeture. Le préchauffage ({@link #warmUp()}) contourne le disjoncteur.
+ * deux appels d'essai décident de sa fermeture. Le préchauffage ({@link #warmUp(GeoPoint, List)}) contourne le
+ * disjoncteur.
  */
 @Component
 class OsrmTravelDistance implements TravelDistancePort {
 
     private static final Logger log = LoggerFactory.getLogger(OsrmTravelDistance.class);
-
-    /** Point de préchauffage : centre de Londres, dans l'extrait OSRM. */
-    private static final GeoPoint WARM_UP_ORIGIN = new GeoPoint(51.5072, -0.1276);
-    private static final GeoPoint WARM_UP_DESTINATION = new GeoPoint(51.5155, -0.0922);
 
     private final RestClient client;
     private final CircuitBreaker breaker;
@@ -76,18 +73,13 @@ class OsrmTravelDistance implements TravelDistancePort {
     }
 
     /**
-     * Préchauffage : un appel {@code table} hors disjoncteur, pour que la première recommandation ne paie ni
-     * l'établissement de la connexion ni le chargement des données d'OSRM.
+     * Préchauffage d'une zone ({@link OsrmWarmUp}) : un appel {@code table} hors disjoncteur, au délai réel, pour que
+     * la première recommandation de la zone ne paie ni l'établissement de la connexion ni le premier calcul.
      *
-     * @return vrai si OSRM a répondu dans le délai
+     * @throws TravelDistanceUnavailableException si OSRM n'a pas répondu dans le délai, message sans coordonnées
      */
-    boolean warmUp() {
-        try {
-            table(WARM_UP_ORIGIN, List.of(WARM_UP_DESTINATION));
-            return true;
-        } catch (TravelDistanceUnavailableException e) {
-            return false;
-        }
+    void warmUp(GeoPoint origin, List<GeoPoint> destinations) {
+        table(origin, destinations);
     }
 
     /** État du disjoncteur, pour les tests. */

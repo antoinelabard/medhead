@@ -33,3 +33,14 @@ topics:
     config:
       cleanup.policy: delete
       retention.ms: 604800000
+
+  # Préchauffage du chemin d'envoi de recommendation-service (connexion au leader, identifiant du producteur) : un
+  # message accusé à chaque démarrage, lu par personne. Une partition, suppression après 1 heure (3600000 ms), segment
+  # roulé toutes les heures pour que la rétention s'applique malgré le faible volume.
+  - name: medhead.recommendation-service.warm-up.v1
+    partitions: 1
+    replicationFactor: 1
+    config:
+      cleanup.policy: delete
+      retention.ms: 3600000
+      segment.ms: 3600000

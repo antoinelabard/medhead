@@ -18,14 +18,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
- * Disjoncteur et préchauffage de l'adaptateur OSRM contre un faux serveur dont la santé change en cours de test.
+ * Disjoncteur de l'adaptateur OSRM contre un faux serveur dont la santé change en cours de test (le préchauffage,
+ * qui le contourne, est couvert par {@link OsrmWarmUpTest}).
  */
-@ExtendWith(OutputCaptureExtension.class)
 class OsrmCircuitBreakerTest {
 
     private static final GeoPoint ORIGIN = new GeoPoint(51.5040, 0.1160);
@@ -84,20 +81,6 @@ class OsrmCircuitBreakerTest {
         assertThat(adapter.breakerState()).isEqualTo(CircuitBreaker.State.HALF_OPEN);
         assertThat(call()).hasSize(1);
         assertThat(adapter.breakerState()).isEqualTo(CircuitBreaker.State.CLOSED);
-    }
-
-    @Test
-    void warmUpBypassesTheBreakerAndGivesUpAfterItsDuration(CapturedOutput output) {
-        OsrmWarmUp warmUp = new OsrmWarmUp(adapter);
-
-        assertThat(warmUp.warmUp(Duration.ofMillis(800))).isFalse();
-        assertThat(requests.get()).isGreaterThanOrEqualTo(5);
-        assertThat(adapter.breakerState()).isEqualTo(CircuitBreaker.State.CLOSED);
-        // Un seul avertissement, sans faux « repli » : aucune recommandation n'est en jeu.
-        assertThat(output).contains("OSRM not warmed up").doesNotContain("falling back");
-
-        healthy.set(true);
-        assertThat(warmUp.warmUp(Duration.ofSeconds(2))).isTrue();
     }
 
     private List<?> call() {

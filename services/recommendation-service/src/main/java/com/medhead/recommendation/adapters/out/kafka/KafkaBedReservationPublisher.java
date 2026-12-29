@@ -16,8 +16,6 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.internals.RecordHeader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -27,17 +25,16 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code hospitalId}, par le producteur idempotent ({@code acks=all}) de Spring Kafka, et attend l'accusé dans le
  * délai de publication, blocage du producteur compris. Sans accusé dans ce délai, la demande est réputée non faite et
  * {@code medhead_reservation_publish_failures_total} augmente ; l'avertissement ne cite ni la demande ni son contenu.
- * Au démarrage, les métadonnées du topic sont chargées pour que la première recommandation ne les attende pas.
+ * Le chemin d'envoi est préchauffé au démarrage par {@link KafkaWarmUp}.
  */
 @Component
-class KafkaBedReservationPublisher implements BedReservationPublisher, ApplicationRunner {
+class KafkaBedReservationPublisher implements BedReservationPublisher {
 
     static final String TOPIC = "medhead.beds.bed-reservation-requested.v1";
     static final String FAILURES = "medhead.reservation.publish.failures";
 
     private static final Logger log = LoggerFactory.getLogger(KafkaBedReservationPublisher.class);
-    private static final String SOURCE = "/services/recommendation-service";
-    private static final java.time.Duration WARM_UP = java.time.Duration.ofSeconds(5);
+    static final String SOURCE = "/services/recommendation-service";
 
     private final KafkaTemplate<String, String> kafka;
     private final JsonMapper jsonMapper;
@@ -53,41 +50,6 @@ class KafkaBedReservationPublisher implements BedReservationPublisher, Applicati
                 .description("Demandes de réservation sans accusé du bus dans le délai")
                 .tag("service", "recommendation-service")
                 .register(meterRegistry);
-    }
-
-    /**
-     * Préchauffage : charge les métadonnées du topic. Chaque tentative est bornée par {@code max.block.ms} (le délai
-     * de publication) ; le producteur poursuit la récupération entre deux tentatives. Après 5 s sans succès, le
-     * service démarre quand même : les envois échoueront en « non demandée » jusqu'au retour de Kafka.
-     */
-    @Override
-    public void run(ApplicationArguments args) {
-        long deadline = System.nanoTime() + WARM_UP.toNanos();
-        RuntimeException last = null;
-        while (System.nanoTime() < deadline) {
-            try {
-                kafka.partitionsFor(TOPIC);
-                return;
-            } catch (RuntimeException e) {
-                last = e;
-                if (!pause()) {
-                    break;
-                }
-            }
-        }
-        log.warn("Reservation topic metadata not loaded at startup ({})",
-                last == null ? "timeout" : last.getClass().getSimpleName());
-    }
-
-    /** @return faux si le fil est interrompu : le préchauffage s'arrête alors. */
-    private static boolean pause() {
-        try {
-            Thread.sleep(100);
-            return true;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
     }
 
     @Override
@@ -129,11 +91,11 @@ class KafkaBedReservationPublisher implements BedReservationPublisher, Applicati
         return record;
     }
 
-    private static String utc(Instant instant) {
+    static String utc(Instant instant) {
         return DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(instant.atOffset(ZoneOffset.UTC));
     }
 
-    private static void header(ProducerRecord<String, String> record, String name, String value) {
+    static void header(ProducerRecord<String, String> record, String name, String value) {
         record.headers().add(new RecordHeader(name, value.getBytes(StandardCharsets.UTF_8)));
     }
 }

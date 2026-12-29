@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:medhead:event:medhead.recommendation-service.warm-up.v1",
+  "title": "recommendation-service warm-up v1",
+  "description": "Message de préchauffage du chemin d'envoi Kafka de recommendation-service, un par démarrage, accusé avant que l'instance se déclare prête. Topic medhead.recommendation-service.warm-up.v1, sans clé (aucun hôpital concerné), producteur recommendation-service, lu par personne, rétention 1 heure. Ni coordonnées ni donnée patient (AD-4).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sentAt"],
+  "properties": {
+    "sentAt": { "type": "string", "format": "date-time", "pattern": "Z$" }
+  }
+}
