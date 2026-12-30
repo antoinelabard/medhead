@@ -72,3 +72,5 @@ Le comité dispose d'une mesure reproductible et observable de la tenue en charg
 - Decision: 2026-12-21 — l'agent lance les tirs de charge pendant le build ; le rapport final est versionné sous `tests/load/` avec la configuration du tir.
 - Decision: 2026-12-21 — seul `recommendation-service` expose `/actuator/prometheus` dans cet epic ; écart assumé avec AD-15 (« chaque service »), la supervision de tous les services revenant à la fondation production-ready.
 - Decision: 2026-12-21 — un tir ne compte que sans réponse `degraded` et avec moins de 1 % de `not-requested` au palier de 800 req/s (AD-8).
+- Decision: 2026-12-30 — raffinement de la story 6 sur le tir de référence `tests/load/results/20261230T212802Z` (goulot : appel à OSRM, 98 % de `degraded` au palier) : périmètre et décisions dans la story 6 ; story 8 ajoutée avant elle pour le relais et l'index de purge de l'outbox (R4) ; ordre 5 → 8 → 6 → 7.
+- Decision: 2026-12-29 — démarrage sous forte charge (rafale du début de tir) reporté de la story 3 à la story 6 (choix utilisateur) ; 2026-12-30 — porté par le critère 6 de la story 6, qui couvre aussi R3 (choix utilisateur).

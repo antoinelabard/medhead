@@ -56,25 +56,36 @@ hitl = false
 risk = "high"
 
 [[entry]]
+id = 8
+type = "story"
+title = "Le relais de l'outbox suit le débit d'un tir"
+description = "Le relais de l'outbox de hospital-registry publie au moins aussi vite que le tir de 800 req/s ne produit de lignes, toujours seul et dans l'ordre de séquence (AD-6) ; index partiel sur published_at par une migration V3 pour la requête de purge de la story 4 ; mesures avant/après versionnées dans le plan. Reports de la story 4 dans deferred-work.md. La mesure finale de la story 6 tourne avec ce relais ; l'utilisateur arrête la pile de démonstration avant les tirs qui comptent."
+verify = "Pendant un tir par défaut, le nombre de lignes non relayées reste borné au palier et revient à zéro dans la minute qui suit la fin du tir ; la requête de purge utilise l'index ; l'ordre de publication est prouvé en test d'intégration."
+covers = ["R4"]
+after = [5]
+hitl = true
+risk = "medium"
+refine = true
+
+[[entry]]
 id = 6
 type = "story"
 title = "L'instance tient 800 requêtes par seconde sous 200 ms"
-description = "Optimisations de recommendation-service guidées par les mesures des stories 1 à 3 (périmètre fixé au raffinement, d'après le rapport et le tableau de bord) jusqu'à tenir le critère ; rapport JMeter final versionné sous tests/load/ avec la configuration du tir (ressources, palier, durée, machine) ; chiffres et limites repris dans le readme de l'epic."
-verify = "Le rapport JMeter d'un tir sur l'instance 2 CPU / 1 Go, partie chaude, montre un p99 inférieur à 200 ms et moins de 1 % d'erreurs sur le palier de 800 req/s, sans aucune réponse degraded et avec moins de 1 % de not-requested ; Grafana l'affiche pendant le tir."
-covers = ["R1"]
-after = [5]
-hitl = false
+description = "Optimisations de recommendation-service sur le chemin que les mesures désignent (appel à OSRM, 98 % de degraded au tir de référence du 2026-12-30) : chemin OSRM observable, client HTTP vers OSRM, fils et ressources d'OSRM, CH si la mesure le justifie, producteur Kafka ; JMeter à connexions réutilisées ; rapport final versionné sous tests/load/ avec la configuration du tir, critère tenu ou non ; chiffres et limites repris dans le readme de l'epic."
+verify = "Le rapport JMeter d'un tir sur l'instance 2 CPU / 1 Go, partie chaude, montre un p99 inférieur à 200 ms et moins de 1 % d'erreurs sur le palier de 800 req/s, sans aucune réponse degraded et avec moins de 1 % de not-requested, et un début de tir sans degraded ; Grafana l'affiche pendant le tir ; sinon la synthèse versionnée donne le débit tenu, le goulot et les limites."
+covers = ["R1", "R2", "R3"]
+after = [8]
+hitl = true
 risk = "high"
 refine = true
-notes = ["Périmètre fixé au raffinement, une fois les chiffres des stories 1 à 3 connus."]
 
 [[entry]]
 id = 7
 type = "story"
 title = "Refactor sweep"
-description = "Nettoyage seulement, périmètre fixé au démarrage depuis les plans et les éléments différés des stories 1 à 6 ; une portée repoussée d'une autre story devient une nouvelle story."
-verify = "Les éléments différés retenus sont traités ou consignés ; CI verte ; le tir de la story 6 tient toujours le critère."
+description = "Nettoyage seulement, périmètre fixé au démarrage depuis les plans et les éléments différés des stories 1 à 6 et 8 ; une portée repoussée d'une autre story devient une nouvelle story."
+verify = "Les éléments différés retenus sont traités ou consignés ; CI verte ; le nettoyage ne fait pas régresser le rapport final de la story 6."
 covers = []
-after = [1, 2, 3, 4, 5, 6]
+after = [1, 2, 3, 4, 5, 8, 6]
 hitl = false
 risk = "low"
