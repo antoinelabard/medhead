@@ -34,6 +34,7 @@ class WrongIssuerTest extends IntegrationTest {
 
     @Test
     void validlySignedTokenFromAnotherIssuerIsUnauthorized() throws Exception {
+        KeycloakSupport.ensureLoadTestClient();
         String token = KeycloakSupport.clientToken("medhead-load-test", KeycloakSupport.LOAD_TEST_SECRET);
 
         int status = mockMvc.perform(post("/api/v1/recommendations").header("Authorization", "Bearer " + token)

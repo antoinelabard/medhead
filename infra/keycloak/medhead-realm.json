@@ -57,37 +57,6 @@
           }
         }
       ]
-    },
-    {
-      "clientId": "medhead-load-test",
-      "name": "Campagne de charge",
-      "description": "JMeter : client confidentiel, client_credentials, jeton valable 30 min (AD-10, AD-16).",
-      "enabled": true,
-      "publicClient": false,
-      "clientAuthenticatorType": "client-secret",
-      "secret": "${MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET}",
-      "protocol": "openid-connect",
-      "standardFlowEnabled": false,
-      "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": true,
-      "attributes": {
-        "access.token.lifespan": "1800"
-      },
-      "protocolMappers": [
-        {
-          "name": "audience medhead-api",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "consentRequired": false,
-          "config": {
-            "included.custom.audience": "medhead-api",
-            "access.token.claim": "true",
-            "id.token.claim": "false",
-            "introspection.token.claim": "true"
-          }
-        }
-      ]
     }
   ],
   "users": [
@@ -105,15 +74,6 @@
           "temporary": false
         }
       ],
-      "realmRoles": [
-        "default-roles-medhead",
-        "emergency-dispatcher"
-      ]
-    },
-    {
-      "username": "service-account-medhead-load-test",
-      "enabled": true,
-      "serviceAccountClientId": "medhead-load-test",
       "realmRoles": [
         "default-roles-medhead",
         "emergency-dispatcher"

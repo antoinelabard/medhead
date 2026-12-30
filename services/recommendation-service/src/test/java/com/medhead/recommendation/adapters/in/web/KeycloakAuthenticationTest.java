@@ -58,6 +58,7 @@ class KeycloakAuthenticationTest extends IntegrationTest {
 
     @BeforeAll
     static void createClients() {
+        KeycloakSupport.ensureLoadTestClient();
         KeycloakSupport.ensureServiceClient("no-role", "no-role-secret", true, false);
         KeycloakSupport.ensureServiceClient("no-audience", "no-audience-secret", false, true);
     }

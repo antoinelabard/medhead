@@ -3,7 +3,8 @@
 #
 # Démarre le projet Compose medhead-load (profil load : jeux scenario et load-2000, remise des lits active ; profil
 # observability : Prometheus et Grafana), à part de la pile de démonstration (projet medhead, jamais touchée), attend
-# le relais de l'outbox puis la readiness, joue tests/load/recommendation.jmx (montée puis palier) en direct dans
+# le relais de l'outbox puis la readiness, ajoute le client Keycloak medhead-load-test (keycloak-load-test-client, profil
+# load seulement), joue tests/load/recommendation.jmx (montée puis palier) en direct dans
 # Grafana, produit le rapport HTML JMeter du seul palier dans tests/load/results/<horodatage>/report/, puis supprime
 # le projet (down -v), même en cas d'échec.
 #
@@ -18,7 +19,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 PROJECT=medhead-load
-SECRET_VAR=MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET
+# Secrets du profil load : secret du client medhead-load-test et mot de passe de l'admin d'amorçage de Keycloak.
+SECRET_VARS=(MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET MEDHEAD_KEYCLOAK_ADMIN_PASSWORD)
 RELAY_TIMEOUT=180
 # Jeton medhead-load-test demandé une fois (valable 1800 s) : montée + palier doivent y tenir, avec une marge.
 TOKEN_LIFETIME=1800
@@ -46,16 +48,17 @@ done
 [ $((ramp_up + hold)) -le $MAX_RUN ] || die "montée + palier = $((ramp_up + hold)) s : au plus $MAX_RUN s, le jeton \
 medhead-load-test, demandé une fois, est valable $TOKEN_LIFETIME s. Aucun tir lancé."
 
-# Le secret vient de l'environnement, sinon de la première ligne MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET= de .env (sans
-# exécuter .env, guillemets simples ou doubles retirés). Jamais affiché.
+# Un secret vient de l'environnement, sinon de la première ligne <VARIABLE>= de .env (sans exécuter .env, guillemets
+# simples ou doubles retirés). Jamais affiché.
 secret_value() {
-    if [ -n "${MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET:-}" ]; then
-        printf '%s' "$MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET"
+    local variable=$1
+    if [ -n "${!variable:-}" ]; then
+        printf '%s' "${!variable}"
         return
     fi
     [ -f .env ] || return 0
     local value
-    value=$(grep -m1 -E "^[[:space:]]*$SECRET_VAR=" .env || true)
+    value=$(grep -m1 -E "^[[:space:]]*$variable=" .env || true)
     value=${value#*=}
     value=${value%$'\r'}
     if [ ${#value} -ge 2 ] && { [[ $value == \"*\" ]] || [[ $value == \'*\' ]]; }; then
@@ -63,7 +66,10 @@ secret_value() {
     fi
     printf '%s' "$value"
 }
-[ -n "$(secret_value)" ] || die "$SECRET_VAR est vide : le définir dans .env (copier .env.example). Aucun tir lancé."
+for variable in "${SECRET_VARS[@]}"; do
+    [ -n "$(secret_value "$variable")" ] \
+        || die "$variable est vide : le définir dans .env (copier .env.example). Aucun tir lancé."
+done
 
 # Les variables du shell priment sur .env : jeux et remise des lits valent pour medhead-load seul. Images
 # étiquetées « load » : la construction ne réétiquette pas celles de la pile de démonstration.
@@ -75,10 +81,11 @@ compose() { docker compose -p "$PROJECT" --profile load --profile observability 
 TEST_CONTAINER=$PROJECT-jmeter-test
 REPORT_CONTAINER=$PROJECT-jmeter-report
 
-# Garde-fou : ni le secret ni un jeton (JWT) dans les résultats, même après un échec ; sinon dossier supprimé.
+# Garde-fou : ni les secrets ni un jeton (JWT) dans les résultats, même après un échec ; sinon dossier supprimé.
 results=""
+secret_values() { local variable; for variable in "${SECRET_VARS[@]}"; do secret_value "$variable"; echo; done; }
 leaked() {
-    grep -rqF -f <(secret_value) "$results" || grep -rqE 'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}' "$results"
+    grep -rqF -f <(secret_values) "$results" || grep -rqE 'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}' "$results"
 }
 guard_results() {
     if [ -n "$results" ] && [ -d "$results" ] && leaked; then
@@ -131,6 +138,12 @@ echo "Tableau de bord en direct : http://${grafana_address:-127.0.0.1:${MEDHEAD_
 
 echo "Démarrage de l'instance mesurée recommendation-service-load (2 CPU, 1 Go)…"
 compose up -d --wait --wait-timeout 300 recommendation-service-load
+
+# Le realm importé n'a pas le client de charge (AD-10) : le service ponctuel l'ajoute avec le secret de .env. Cet
+# appel explicite fait l'ordre : jmeter est lancé avec --no-deps, son depends_on de compose.yaml ne joue pas ici.
+echo "Ajout du client Keycloak medhead-load-test (profil load)…"
+compose run --rm -T keycloak-load-test-client \
+    || die "keycloak-load-test-client en échec : client medhead-load-test non créé. Aucun tir lancé."
 
 results="tests/load/results/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$results"
