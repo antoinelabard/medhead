@@ -60,6 +60,9 @@ medhead:
     fixtures: ${MEDHEAD_HOSPITAL_REGISTRY_FIXTURES:}
     reservations:
       group-id: hospital-registry
+      # Consommateurs des demandes dans l'instance, de 1 à 6 (partitions du topic) ; défaut fixé par la mesure
+      # (story 10 de epic-tenue-en-charge).
+      concurrency: ${MEDHEAD_HOSPITAL_REGISTRY_RESERVATIONS_CONCURRENCY:6}
       # Remet la capacité initiale après chaque confirmation (profils test et load, AD-18).
       bed-replenish: ${MEDHEAD_HOSPITAL_REGISTRY_BED_REPLENISH:false}
     outbox:
@@ -80,6 +83,9 @@ medhead:
         url: ${MEDHEAD_HOSPITAL_REGISTRY_DB_WRITE_URL:jdbc:postgresql://localhost:5432/medhead}
         username: ${MEDHEAD_HOSPITAL_REGISTRY_DB_USERNAME:medhead}
         password: ${MEDHEAD_HOSPITAL_REGISTRY_DB_PASSWORD:}
+        # Une connexion par consommateur des demandes, plus le relais, les purges et la sonde de santé.
+        hikari:
+          maximum-pool-size: ${MEDHEAD_HOSPITAL_REGISTRY_DB_WRITE_POOL_SIZE:10}
       read:
         url: ${MEDHEAD_HOSPITAL_REGISTRY_DB_READ_URL:${medhead.hospital-registry.db.write.url}}
         username: ${MEDHEAD_HOSPITAL_REGISTRY_DB_USERNAME:medhead}

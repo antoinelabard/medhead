@@ -28,16 +28,26 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.IntStream;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.clients.producer.RecordMetadata;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.header.internals.RecordHeader;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.apache.kafka.common.utils.Utils;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
+import org.springframework.kafka.listener.ConcurrentMessageListenerContainer;
+import org.springframework.kafka.listener.MessageListenerContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -45,11 +55,21 @@ import tools.jackson.databind.json.JsonMapper;
  * Cycle de réservation avec PostgreSQL et Kafka réels (AD-5, AD-6) : la demande publiée sur Kafka est décidée par
  * le registre, qui publie sa décision puis la nouvelle capacité, conformes aux JSON Schema. Chaque test enregistre
  * son propre hôpital pour ne pas modifier le jeu {@code scenario} des autres tests.
+ *
+ * <p>Le consommateur tourne à 6 (une partition chacun) dans un groupe propre à cette classe. Les autres classes
+ * d'intégration, dont les contextes restent en cache, ne démarrent pas le leur
+ * ({@code spring.kafka.listener.auto-startup=false}) : les décisions comptées ici viennent de ces 6 consommateurs.
  */
 @SpringBootTest(properties = {
         "medhead.hospital-registry.fixtures=classpath:fixtures/scenario.json",
-        "medhead.hospital-registry.outbox.poll-interval=50ms"})
+        "medhead.hospital-registry.outbox.poll-interval=50ms",
+        "medhead.hospital-registry.reservations.group-id=" + BedReservationCycleTest.GROUP,
+        "medhead.hospital-registry.reservations.concurrency=6"})
 class BedReservationCycleTest extends IntegrationTest {
+
+    static final String GROUP = "hospital-registry-cycle-test";
+    private static final String LISTENER_ID = "bed-reservations";
+    private static final int PARTITIONS = 6;
 
     private static final String REQUESTED = "medhead.beds.bed-reservation-requested.v1";
     private static final String CONFIRMED = "medhead.beds.bed-reservation-confirmed.v1";
@@ -65,6 +85,9 @@ class BedReservationCycleTest extends IntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private KafkaListenerEndpointRegistry listeners;
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
@@ -163,6 +186,157 @@ class BedReservationCycleTest extends IntegrationTest {
     }
 
     @Test
+    void sixConsumersDecideRequestsOfDistinctHospitalsInParallel() {
+        // Un hôpital par partition, cinq lits et cinq demandes chacun.
+        List<HospitalId> hospitals = IntStream.range(0, PARTITIONS).mapToObj(p -> hospitalOnPartition(p, 5)).toList();
+        ConcurrentMessageListenerContainer<?, ?> container = reservationContainer();
+        await().atMost(TIMEOUT).untilAsserted(() -> {
+            assertThat(container.getContainers()).hasSize(PARTITIONS);
+            assertThat(container.getContainers()).allSatisfy(consumer ->
+                    assertThat(consumer.getAssignedPartitions()).hasSize(1));
+        });
+
+        List<UUID> recommendations = new ArrayList<>();
+        try (KafkaProducer<String, String> producer = producer()) {
+            for (int i = 0; i < 5; i++) {
+                for (HospitalId hospital : hospitals) {
+                    UUID recommendationId = UUID.randomUUID();
+                    recommendations.add(recommendationId);
+                    send(producer, UUID.randomUUID(), recommendationId, hospital);
+                }
+            }
+        }
+
+        await().atMost(TIMEOUT).until(() -> decidedInOutbox(recommendations) == recommendations.size());
+        assertThat(rejectedInOutbox(recommendations)).isZero();
+        assertThat(hospitals).allSatisfy(hospital -> assertThat(availableBeds(hospital)).isZero());
+    }
+
+    @Test
+    void theListenerAndThePortConfirmExactlyAsManyRequestsAsBeds() throws Exception {
+        HospitalId hospital = hospitalWithBeds(5);
+        List<UUID> byKafka = IntStream.range(0, 10).mapToObj(i -> UUID.randomUUID()).toList();
+        List<Callable<Optional<BedReservationDecision>>> byPort = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            byPort.add(() -> reservations.process(
+                    new BedReservationRequest(UUID.randomUUID(), UUID.randomUUID(), hospital)));
+        }
+
+        // Dix demandes par Kafka pendant que dix autres passent par le port : les conflits de version entre le
+        // consommateur et ces appels sont réessayés, sans jamais descendre sous zéro.
+        long confirmedByPort;
+        try (ExecutorService executor = Executors.newFixedThreadPool(10);
+             KafkaProducer<String, String> producer = producer()) {
+            byKafka.forEach(recommendationId -> send(producer, UUID.randomUUID(), recommendationId, hospital));
+            producer.flush();
+            confirmedByPort = 0;
+            for (Future<Optional<BedReservationDecision>> future : executor.invokeAll(byPort)) {
+                if (future.get().orElseThrow() instanceof BedReservationConfirmed) {
+                    confirmedByPort++;
+                }
+            }
+        }
+
+        await().atMost(TIMEOUT).until(() -> decidedInOutbox(byKafka) == byKafka.size());
+        long confirmedByKafka = byKafka.size() - rejectedInOutbox(byKafka);
+        assertThat(confirmedByKafka + confirmedByPort).isEqualTo(5);
+        assertThat(availableBeds(hospital)).isZero();
+        assertThat(jdbc.sql("SELECT capacity_version FROM hospital WHERE id = :id").param("id", hospital.value())
+                .query(Long.class).single()).isEqualTo(6);
+    }
+
+    @Test
+    void requestsOfAHospitalAreDecidedInTheirOrder() {
+        HospitalId hospital = hospitalWithBeds(10);
+        List<UUID> inOrder = IntStream.range(0, 20).mapToObj(i -> UUID.randomUUID()).toList();
+
+        try (KafkaProducer<String, String> producer = producer()) {
+            inOrder.forEach(recommendationId -> send(producer, UUID.randomUUID(), recommendationId, hospital));
+        }
+
+        await().atMost(TIMEOUT).until(() -> decidedInOutbox(inOrder) == inOrder.size());
+        List<String> decided = jdbc.sql("""
+                        SELECT topic, payload->>'recommendationId' AS recommendation FROM outbox
+                        WHERE message_key = :key AND topic IN (:topics) ORDER BY sequence""")
+                .param("key", hospital.toString())
+                .param("topics", List.of(CONFIRMED, REJECTED))
+                .query((rs, n) -> rs.getString("recommendation") + (rs.getString("topic").equals(CONFIRMED)
+                        ? " confirmed" : " rejected"))
+                .list();
+        List<String> expected = IntStream.range(0, inOrder.size())
+                .mapToObj(i -> inOrder.get(i) + (i < 10 ? " confirmed" : " rejected")).toList();
+        assertThat(decided).containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void aRequestReplayedAfterARebalanceIsDecidedOnlyOnce() {
+        HospitalId hospital = hospitalWithBeds(3);
+        UUID replayed = UUID.randomUUID();
+        RecordMetadata sent = request(UUID.randomUUID(), replayed, hospital);
+        awaitDecision(CONFIRMED, replayed);
+        TopicPartition partition = new TopicPartition(REQUESTED, sent.partition());
+
+        // Rééquilibrage : consommateurs arrêtés, offset du groupe ramené avant la demande déjà décidée, puis reprise.
+        MessageListenerContainer container = listeners.getListenerContainer(LISTENER_ID);
+        container.stop();
+        try (Admin admin = admin()) {
+            await().atMost(TIMEOUT).ignoreExceptions().untilAsserted(() -> admin.alterConsumerGroupOffsets(GROUP,
+                    Map.of(partition, new OffsetAndMetadata(sent.offset()))).all().get());
+        } finally {
+            container.start();
+        }
+        UUID next = UUID.randomUUID();
+        request(UUID.randomUUID(), next, hospital);
+
+        // Même partition : une fois celle-ci décidée, la demande rejouée l'a été avant elle.
+        awaitDecision(CONFIRMED, next);
+        assertThat(decisions(CONFIRMED, replayed)).hasSize(1);
+        assertThat(availableBeds(hospital)).isEqualTo(1);
+    }
+
+    @Test
+    void aFailedTransactionLeavesTheOffsetUncommittedAndTheRequestIsRetried() throws Exception {
+        HospitalId failing = hospitalOnPartition(0, 1);
+        HospitalId other = hospitalOnPartition(1, 1);
+        UUID failingEvent = UUID.randomUUID();
+        UUID failingRecommendation = UUID.randomUUID();
+        UUID otherRecommendation = UUID.randomUUID();
+        // Base indisponible pour cette seule demande : l'enregistrement de son identifiant échoue.
+        jdbc.sql("""
+                CREATE OR REPLACE FUNCTION fail_reservation_for_test() RETURNS trigger AS $$
+                BEGIN
+                    IF NEW.event_id = '%s' THEN RAISE EXCEPTION 'database unavailable for this request'; END IF;
+                    RETURN NEW;
+                END $$ LANGUAGE plpgsql""".formatted(failingEvent)).update();
+        jdbc.sql("""
+                CREATE TRIGGER fail_reservation_for_test BEFORE INSERT ON processed_event
+                FOR EACH ROW EXECUTE FUNCTION fail_reservation_for_test()""").update();
+        try {
+            RecordMetadata sent = request(failingEvent, failingRecommendation, failing);
+            request(UUID.randomUUID(), otherRecommendation, other);
+
+            // L'autre partition avance pendant que la demande en échec est retentée (une fois par seconde).
+            awaitDecision(CONFIRMED, otherRecommendation);
+            Thread.sleep(3000);
+            assertThat(decisions(CONFIRMED, failingRecommendation)).isEmpty();
+            assertThat(availableBeds(failing)).isEqualTo(1);
+            try (Admin admin = admin()) {
+                OffsetAndMetadata committed = admin.listConsumerGroupOffsets(GROUP)
+                        .partitionsToOffsetAndMetadata().get()
+                        .get(new TopicPartition(REQUESTED, sent.partition()));
+                assertThat(committed == null ? 0 : committed.offset()).isLessThanOrEqualTo(sent.offset());
+            }
+        } finally {
+            jdbc.sql("DROP TRIGGER fail_reservation_for_test ON processed_event").update();
+            jdbc.sql("DROP FUNCTION fail_reservation_for_test()").update();
+        }
+
+        awaitDecision(CONFIRMED, failingRecommendation);
+        assertThat(decisions(CONFIRMED, failingRecommendation)).hasSize(1);
+        assertThat(availableBeds(failing)).isZero();
+    }
+
+    @Test
     void concurrentRequestsNeverGoBelowZeroBeds() throws Exception {
         HospitalId hospital = hospitalWithBeds(3);
         List<Callable<Optional<BedReservationDecision>>> requests = new ArrayList<>();
@@ -191,7 +365,32 @@ class BedReservationCycleTest extends IntegrationTest {
         return hospital.id();
     }
 
-    private void request(UUID eventId, UUID recommendationId, HospitalId hospital) {
+    /** Hôpital enregistré dont la clé tombe sur cette partition du topic des demandes (partitionneur par défaut). */
+    private HospitalId hospitalOnPartition(int partition, int beds) {
+        while (true) {
+            Hospital hospital = Hospital.of("reservation-" + UUID.randomUUID(), "Hôpital d'essai", 51.5, -0.12, beds,
+                    Set.of("cardiology"));
+            byte[] key = hospital.id().toString().getBytes(StandardCharsets.UTF_8);
+            if (Utils.toPositive(Utils.murmur2(key)) % PARTITIONS == partition) {
+                hospitalImport.importHospitals(List.of(hospital));
+                return hospital.id();
+            }
+        }
+    }
+
+    private ConcurrentMessageListenerContainer<?, ?> reservationContainer() {
+        return (ConcurrentMessageListenerContainer<?, ?>) listeners.getListenerContainer(LISTENER_ID);
+    }
+
+    private RecordMetadata request(UUID eventId, UUID recommendationId, HospitalId hospital) {
+        try (KafkaProducer<String, String> producer = producer()) {
+            return send(producer, eventId, recommendationId, hospital);
+        }
+    }
+
+    /** Envoi accusé : les demandes d'une même clé arrivent dans l'ordre des appels. */
+    private RecordMetadata send(KafkaProducer<String, String> producer, UUID eventId, UUID recommendationId,
+                                HospitalId hospital) {
         Map<String, String> payload = Map.of("recommendationId", recommendationId.toString(),
                 "hospitalId", hospital.toString(), "specialty", "cardiology",
                 "requestedAt", Instant.now().toString());
@@ -200,11 +399,33 @@ class BedReservationCycleTest extends IntegrationTest {
                 .isEmpty();
         ProducerRecord<String, String> record = new ProducerRecord<>(REQUESTED, hospital.toString(), value);
         cloudEventHeaders(record, eventId);
-        try (KafkaProducer<String, String> producer = producer()) {
-            producer.send(record).get();
+        try {
+            return producer.send(record).get();
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static Admin admin() {
+        return Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()));
+    }
+
+    /** Décisions écrites dans l'outbox pour ces recommandations, confirmées ou rejetées. */
+    private long decidedInOutbox(List<UUID> recommendations) {
+        return outboxDecisions(recommendations, List.of(CONFIRMED, REJECTED));
+    }
+
+    private long rejectedInOutbox(List<UUID> recommendations) {
+        return outboxDecisions(recommendations, List.of(REJECTED));
+    }
+
+    private long outboxDecisions(List<UUID> recommendations, List<String> topics) {
+        return jdbc.sql("""
+                        SELECT count(*) FROM outbox
+                        WHERE topic IN (:topics) AND payload->>'recommendationId' IN (:recommendations)""")
+                .param("topics", topics)
+                .param("recommendations", recommendations.stream().map(UUID::toString).toList())
+                .query(Long.class).single();
     }
 
     private static void cloudEventHeaders(ProducerRecord<String, String> record, UUID eventId) {

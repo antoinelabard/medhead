@@ -11,7 +11,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 @SpringBootTest(properties = {
         "medhead.hospital-registry.fixtures=classpath:fixtures/scenario.json",
-        "medhead.hospital-registry.outbox.poll-interval=50ms"})
+        "medhead.hospital-registry.outbox.poll-interval=50ms",
+        // Aucun consommateur des demandes : seul BedReservationCycleTest décide celles qu'il publie.
+        "spring.kafka.listener.auto-startup=false"})
 class ProcessedEventPurgeTest extends IntegrationTest {
 
     @Autowired
