@@ -6,7 +6,7 @@ parent: epic-tenue-en-charge
 covers: [R4]
 after: [5]
 refined: true
-hitl: true
+hitl: false
 risk: medium
 ---
 
@@ -53,6 +53,6 @@ Verify: pendant un tir par défaut, les lignes non relayées restent bornées au
 ## Notes
 
 - Decision: 2026-12-30 — story ajoutée avant la story 6 pour le relais et l'index de purge (choix utilisateur, raffinement de la story 6).
-- Decision: 2026-12-30 — l'utilisateur arrête lui-même la pile de démonstration avant les tirs qui comptent (choix utilisateur).
+- Decision: 2027-01-01 — remplace la décision du 2026-12-30 : l'agent arrête et relance lui-même la pile de démonstration (projet `medhead`) autour des tirs, sans consulter l'utilisateur ; elle ne porte aucune donnée importante (choix utilisateur).
 - Waits on 5 because: le tir passe par `tests/load/run.sh` avec le client du profil `load` (story 5) et la purge de la story 4.
 - Decision: 2026-12-30 — index partiel par migration `V3` accepté (choix utilisateur, même raffinement) ; la décision « aucune migration V3 » de la story 4 ne valait que pour elle.
