@@ -34,7 +34,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @SpringBootTest(properties = {
         "medhead.hospital-registry.fixtures=classpath:fixtures/scenario.json",
-        "medhead.hospital-registry.outbox.poll-interval=50ms"})
+        "medhead.hospital-registry.outbox.poll-interval=50ms",
+        // Aucun consommateur des demandes : seul BedReservationCycleTest décide celles qu'il publie.
+        "spring.kafka.listener.auto-startup=false"})
 class HospitalPublicationTest extends IntegrationTest {
 
     private static final String PROFILE = "medhead.hospitals.hospital-profile-changed.v1";
