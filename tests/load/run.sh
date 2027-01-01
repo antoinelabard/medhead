@@ -6,14 +6,17 @@
 # le relais de l'outbox puis la readiness, ajoute le client Keycloak medhead-load-test (keycloak-load-test-client, profil
 # load seulement), joue tests/load/recommendation.jmx (montée puis palier) en direct dans
 # Grafana, produit le rapport HTML JMeter du seul palier dans tests/load/results/<horodatage>/report/, puis supprime
-# le projet (down -v), même en cas d'échec.
+# le projet (down -v), même en cas d'échec. Par défaut, PostgreSQL et Kafka de medhead-load écrivent en tmpfs
+# (tests/load/compose.tmpfs.yaml) : le tir ne démarre que si la mémoire disponible couvre les tmpfs + 3 Gio.
 #
-# Usage : tests/load/run.sh [--ramp-up SECONDES] [--hold SECONDES] [--rate REQ_PAR_S] [--keep]
+# Usage : tests/load/run.sh [--ramp-up SECONDES] [--hold SECONDES] [--rate REQ_PAR_S] [--disk] [--keep]
 #   --ramp-up  durée de la montée de 0 au débit visé (120 par défaut)
 #   --hold     durée du palier mesuré (300 par défaut)
 #   --rate     débit visé, en requêtes par seconde (800 par défaut)
+#   --disk     PostgreSQL et Kafka sur leurs volumes nommés (disque de la machine) au lieu des tmpfs
 #   --keep     laisse le projet medhead-load démarré pour inspection
 #              (à supprimer ensuite : docker compose -p medhead-load --profile load --profile observability down -v)
+# MEDHEAD_LOAD_MEM_REQUIRED_GIB remplace la mémoire requise en mode tmpfs (entier, en Gio ; tmpfs + 3 par défaut).
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -25,12 +28,16 @@ RELAY_TIMEOUT=180
 # Jeton medhead-load-test demandé une fois (valable 1800 s) : montée + palier doivent y tenir, avec une marge.
 TOKEN_LIFETIME=1800
 MAX_RUN=1740
+TMPFS_FILE=tests/load/compose.tmpfs.yaml
+# Marge pour les autres conteneurs du projet, en plus des tmpfs (2,7 Gio disponibles au plus bas au tir d'essai).
+MEM_MARGIN_GIB=3
 ramp_up=120
 hold=300
 rate=800
 keep=false
+disk=false
 
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; }
 die() { echo "run.sh : $*" >&2; exit 1; }
 positive() { [[ "$2" =~ ^[1-9][0-9]*$ ]] || die "$1 attend un entier positif"; }
 
@@ -39,6 +46,7 @@ while [ $# -gt 0 ]; do
         --ramp-up) positive "$1" "${2:-}"; ramp_up=$2; shift 2 ;;
         --hold) positive "$1" "${2:-}"; hold=$2; shift 2 ;;
         --rate) positive "$1" "${2:-}"; rate=$2; shift 2 ;;
+        --disk) disk=true; shift ;;
         --keep) keep=true; shift ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; die "option inconnue : $1" ;;
@@ -77,7 +85,16 @@ export MEDHEAD_HOSPITAL_REGISTRY_FIXTURES=file:/app/fixtures/scenario.json,file:
 export MEDHEAD_HOSPITAL_REGISTRY_BED_REPLENISH=true
 export MEDHEAD_IMAGE_TAG=load
 
-compose() { docker compose -p "$PROJECT" --profile load --profile observability "$@"; }
+# Mode tmpfs : fichier complémentaire ajouté au seul projet medhead-load ; --disk garde compose.yaml seul, comme avant.
+if [ "$disk" = true ]; then
+    storage=disque
+    compose() { docker compose -p "$PROJECT" --profile load --profile observability "$@"; }
+else
+    storage=tmpfs
+    compose() {
+        docker compose -p "$PROJECT" -f compose.yaml -f "$TMPFS_FILE" --profile load --profile observability "$@"
+    }
+fi
 TEST_CONTAINER=$PROJECT-jmeter-test
 REPORT_CONTAINER=$PROJECT-jmeter-report
 
@@ -95,13 +112,34 @@ guard_results() {
     fi
 }
 
+# Occupation des tmpfs, lue dans les conteneurs avant leur suppression (réussite, échec ou --keep), une fois run.txt
+# écrit : un tmpfs plein met PostgreSQL ou Kafka en échec et rend le tir non conforme.
+tmpfs_usage() {
+    local service=$1 path=$2 usage
+    usage=$(compose exec -T "$service" df -Pk "$path" 2>/dev/null \
+        | awk 'NR == 2 { printf "%.0f Mio occupés sur %.0f Mio (%s)", $3 / 1024, $2 / 1024, $5 }')
+    echo "  $service $path : ${usage:-indisponible (conteneur arrêté ?)}"
+}
+record_tmpfs_usage() {
+    [ "$storage" = tmpfs ] && [ -n "$results" ] && [ -f "$results/run.txt" ] || return 0
+    {
+        echo "occupation des tmpfs en fin de tir :"
+        tmpfs_usage postgres /var/lib/postgresql
+        tmpfs_usage kafka /var/lib/kafka/data
+    } >> "$results/run.txt"
+}
+
 cleanup() {
     local status=$?
     trap - EXIT INT TERM
+    record_tmpfs_usage || true
     guard_results || status=1
     docker rm -f "$TEST_CONTAINER" "$REPORT_CONTAINER" >/dev/null 2>&1 || true
     if [ "$keep" = true ]; then
         echo "Projet $PROJECT conservé (--keep). À supprimer : docker compose -p $PROJECT --profile load --profile observability down -v"
+        if [ "$storage" = tmpfs ]; then
+            echo "Pour le piloter (PostgreSQL et Kafka en tmpfs), ajouter -f compose.yaml -f $TMPFS_FILE à chaque commande docker compose."
+        fi
     else
         echo "Suppression du projet $PROJECT…"
         compose down -v --remove-orphans >/dev/null 2>&1 || echo "run.sh : échec de la suppression de $PROJECT" >&2
@@ -111,8 +149,36 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-# Repart d'un projet vide : un tir précédent lancé avec --keep ne fausse pas celui-ci.
+# Repart d'un projet vide : un tir précédent lancé avec --keep ne fausse pas celui-ci (ni ses tmpfs la mémoire lue).
 compose down -v --remove-orphans >/dev/null 2>&1 || true
+
+# Mémoire disponible (MemAvailable, qui ne compte pas les tmpfs déjà remplis), lue avant toute construction ou
+# démarrage. En mode tmpfs, requis : somme des size=…g de compose.tmpfs.yaml + marge.
+mem_available_kib=$(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo)
+[[ "$mem_available_kib" =~ ^[0-9]+$ ]] || die "MemAvailable illisible dans /proc/meminfo. Aucun tir lancé."
+gib() { awk -v kib="$1" 'BEGIN { printf "%.1f Gio", kib / 1048576 }'; }
+if [ "$storage" = tmpfs ]; then
+    # Tailles lues sur les seules lignes de montage (- /chemin:options), toutes en size=<entier>g.
+    tmpfs_sizes=$(grep -E '^[[:space:]]*- /' "$TMPFS_FILE" | grep -oE 'size=[^,[:space:]]+' || true)
+    [ -n "$tmpfs_sizes" ] && ! grep -qvE '^size=[0-9]+g$' <<< "$tmpfs_sizes" \
+        || die "taille de tmpfs illisible dans $TMPFS_FILE (attendu : size=<entier>g). Aucun tir lancé."
+    tmpfs_gib=$(awk -F'[=g]' '{ sum += $2 } END { print sum + 0 }' <<< "$tmpfs_sizes")
+    [ "$tmpfs_gib" -gt 0 ] || die "aucune taille size=…g lue dans $TMPFS_FILE. Aucun tir lancé."
+    required_gib=$((tmpfs_gib + MEM_MARGIN_GIB))
+    required_why="tmpfs ${tmpfs_gib} Gio + marge ${MEM_MARGIN_GIB} Gio"
+    if [ -n "${MEDHEAD_LOAD_MEM_REQUIRED_GIB:-}" ]; then
+        positive MEDHEAD_LOAD_MEM_REQUIRED_GIB "$MEDHEAD_LOAD_MEM_REQUIRED_GIB"
+        required_gib=$MEDHEAD_LOAD_MEM_REQUIRED_GIB
+        required_why="MEDHEAD_LOAD_MEM_REQUIRED_GIB ; tmpfs ${tmpfs_gib} Gio"
+    fi
+    [ "$mem_available_kib" -ge $((required_gib * 1048576)) ] \
+        || die "mémoire insuffisante pour PostgreSQL et Kafka en tmpfs : requis $required_gib Gio ($required_why), \
+disponible $(gib "$mem_available_kib"). Libérer de la mémoire (pile de démonstration : docker compose -p \
+medhead stop) ou tirer sur disque avec --disk. Aucun tir lancé."
+    echo "Stockage : PostgreSQL et Kafka en tmpfs (${tmpfs_gib} Gio) ; mémoire disponible $(gib "$mem_available_kib"), requis $required_gib Gio."
+else
+    echo "Stockage : PostgreSQL et Kafka sur volumes (disque) ; mémoire disponible $(gib "$mem_available_kib")."
+fi
 
 echo "Construction des images (étiquette load)…"
 compose build --quiet
@@ -151,9 +217,15 @@ mkdir -p "$results"
 {
     echo "date : $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "commit : $(git rev-parse HEAD 2>/dev/null || echo inconnu)$(git diff --quiet HEAD 2>/dev/null || echo ' (modifications locales)')"
-    echo "arguments : --ramp-up $ramp_up --hold $hold --rate $rate$([ "$keep" = true ] && echo ' --keep')"
+    echo "arguments : --ramp-up $ramp_up --hold $hold --rate $rate$([ "$disk" = true ] && echo ' --disk')$([ "$keep" = true ] && echo ' --keep')"
+    if [ "$storage" = tmpfs ]; then
+        echo "stockage : tmpfs (PostgreSQL et Kafka, $TMPFS_FILE : ${tmpfs_gib} Gio, requis $required_gib Gio)"
+    else
+        echo "stockage : disque (PostgreSQL et Kafka sur volumes nommés)"
+    fi
     echo "processeurs : $(nproc)"
     echo "mémoire totale : $(awk '/^MemTotal:/ { printf "%.1f Gio", $2 / 1048576 }' /proc/meminfo)"
+    echo "mémoire disponible au départ : $(gib "$mem_available_kib")"
     echo "conteneurs en cours d'exécution :"
     docker ps --format '  {{.Names}}' | sort
 } > "$results/run.txt"
