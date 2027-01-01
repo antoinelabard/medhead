@@ -30,7 +30,7 @@ context:
 - Échec d'un envoi : la ligne et toutes celles qui la suivent dans le lot restent non relayées, même si certaines ont été accusées ; elles repartent au cycle suivant. Les doublons possibles sur Kafka gardent leur `id` CloudEvents (déjà dédoublonnés par `processed_event` côté registre et par la version côté copie locale).
 - Taille de lot et délai d'attente des accusés : propriétés existantes (`batch-size`, `send-timeout`) exposées par variables `MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_*` ; valeur par défaut du lot fixée par la mesure et consignée.
 - Index : `CREATE INDEX … ON outbox (sequence) WHERE published_at IS NOT NULL` (forme ajustable si `EXPLAIN` le demande) ; requête de purge adaptée si nécessaire, sans jamais toucher une ligne non relayée.
-- Tirs qui comptent : l'utilisateur arrête la pile de démonstration ; l'agent ne touche jamais au projet `medhead`.
+- Tirs qui comptent : l'agent arrête la pile de démonstration (projet `medhead`) avant et la relance après, sans consulter l'utilisateur (renégocié par l'utilisateur le 2027-01-01).
 
 ## Boundaries & Constraints
 
@@ -99,5 +99,5 @@ context:
 
 **Commands:**
 - `./mvnw -B -pl services/hospital-registry verify` -- expected: vert, `OutboxRelayTest` et `OutboxPurgeTest` compris.
-- `tests/load/run.sh --keep` (démo arrêtée par l'utilisateur), outbox échantillonnée toutes les 15 s par `docker compose -p medhead-load exec -T postgres psql -U medhead -d medhead -c "SELECT count(*) FILTER (WHERE published_at IS NULL) FROM outbox"` -- expected: borné au palier, 0 dans la minute après le tir ; puis `EXPLAIN` de la sélection de purge -- expected: index partiel ; puis `docker compose -p medhead-load --profile load --profile observability down -v`.
+- `tests/load/run.sh --keep` (démo arrêtée par l'agent, relancée après), outbox échantillonnée toutes les 15 s par `docker compose -p medhead-load exec -T postgres psql -U medhead -d medhead -c "SELECT count(*) FILTER (WHERE published_at IS NULL) FROM outbox"` -- expected: borné au palier, 0 dans la minute après le tir ; puis `EXPLAIN` de la sélection de purge -- expected: index partiel ; puis `docker compose -p medhead-load --profile load --profile observability down -v`.
 - `gh pr checks` -- expected: tous verts.
