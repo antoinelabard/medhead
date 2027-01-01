@@ -22,7 +22,7 @@ Au tir de la story 4, le relais de l'outbox de `hospital-registry` plafonne à e
    **Given** un tir par défaut (`tests/load/run.sh`, palier de 800 req/s)
    **When** le palier tourne
    **Then** le nombre de lignes d'outbox non relayées reste borné, sans croissance continue sur le palier
-   **And** il revient à zéro dans la minute qui suit la fin du tir
+   **And** il revient à zéro dans la minute qui suit la dernière écriture dans l'outbox
 
 2. **Les garanties du relais ne changent pas** (R4)
    **Given** des lignes d'outbox de plusieurs hôpitaux en attente
@@ -36,7 +36,7 @@ Au tir de la story 4, le relais de l'outbox de `hospital-registry` plafonne à e
    **Then** le plan d'exécution passe par un index partiel limité aux lignes relayées, sans parcourir toute la table ; la forme de l'index et la requête peuvent changer, une ligne non relayée n'étant jamais purgée
    **And** l'index arrive par une nouvelle migration `V3` ; `V1` et `V2` ne changent pas
 
-Verify: pendant un tir par défaut, les lignes non relayées restent bornées au palier et retombent à zéro dans la minute qui suit ; la requête de purge passe par l'index ; l'ordre et l'accusé avant marquage sont prouvés en test d'intégration.
+Verify: pendant un tir par défaut, les lignes non relayées restent bornées au palier et retombent à zéro dans la minute qui suit la dernière écriture ; la requête de purge passe par l'index ; l'ordre et l'accusé avant marquage sont prouvés en test d'intégration.
 
 ## Boundaries
 
@@ -54,5 +54,6 @@ Verify: pendant un tir par défaut, les lignes non relayées restent bornées au
 
 - Decision: 2026-12-30 — story ajoutée avant la story 6 pour le relais et l'index de purge (choix utilisateur, raffinement de la story 6).
 - Decision: 2027-01-01 — remplace la décision du 2026-12-30 : l'agent arrête et relance lui-même la pile de démonstration (projet `medhead`) autour des tirs, sans consulter l'utilisateur ; elle ne porte aucune donnée importante (choix utilisateur).
+- Decision: 2027-01-01 — critère 1 reformulé après le tir de la story : « revient à zéro dans la minute qui suit la dernière écriture » au lieu de « la fin du tir ». Le relais suit (au plus 285 lignes en attente), mais le consommateur des demandes de réservation du registre (~400/s) prend ~150 000 demandes de retard à 800 req/s et écrit encore 12 min 30 s après le tir ; son débit devient une nouvelle story (choix utilisateur).
 - Waits on 5 because: le tir passe par `tests/load/run.sh` avec le client du profil `load` (story 5) et la purge de la story 4.
 - Decision: 2026-12-30 — index partiel par migration `V3` accepté (choix utilisateur, même raffinement) ; la décision « aucune migration V3 » de la story 4 ne valait que pour elle.

@@ -113,7 +113,7 @@ class OutboxPurgeTest {
         row("unpublished", null);
         row("recent", "1 minute");
 
-        // Un lot ne dépasse jamais sa taille, les plus anciens en séquence d'abord.
+        // Un lot ne dépasse jamais sa taille, les plus anciennement relayés d'abord (ici, les premiers en séquence).
         OutboxPurge purge = purge(3);
         assertThat(purge.purgeBatch()).isEqualTo(3);
         assertThat(remaining()).startsWith("expired-3");
@@ -203,6 +203,34 @@ class OutboxPurgeTest {
             release.countDown();
             purge.destroy();
         }
+    }
+
+    @Test
+    void onALargeOutboxABatchIsSelectedThroughThePartialIndexAndNoUnpublishedRowIsPurged() {
+        // 300 000 lignes : 10 000 relayées et expirées, 240 000 relayées récemment, 50 000 non relayées dont
+        // 1 000 très anciennes au milieu des expirées.
+        jdbc.sql("""
+                        INSERT INTO outbox (event_id, topic, message_key, payload, created_at, published_at)
+                        SELECT gen_random_uuid(), 't', CASE WHEN g <= 11000 AND g % 11 = 0 THEN 'ancient' ELSE 'k' END,
+                               '{}'::jsonb, now() - interval '2 days',
+                               CASE WHEN g <= 11000 AND g % 11 = 0 THEN NULL
+                                    WHEN g <= 11000 THEN now() - interval '2 hours'
+                                    WHEN g <= 251000 THEN now() - interval '10 minutes' END
+                        FROM generate_series(1, 300000) g""").update();
+        jdbc.sql("ANALYZE outbox").update();
+
+        String plan = String.join("\n", jdbc.sql("EXPLAIN " + OutboxPurge.SELECT_BATCH)
+                .param("retentionSeconds", RETENTION.toSeconds()).param("batch", 10_000)
+                .query(String.class).list());
+        assertThat(plan).contains("outbox_published").doesNotContain("Seq Scan");
+
+        purge(10_000).purgePass();
+
+        assertThat(jdbc.sql("SELECT count(*) FROM outbox WHERE published_at IS NULL").query(Long.class).single())
+                .isEqualTo(50_000L);
+        assertThat(jdbc.sql("SELECT count(*) FROM outbox WHERE message_key = 'ancient'").query(Long.class).single())
+                .isEqualTo(1_000L);
+        assertThat(jdbc.sql("SELECT count(*) FROM outbox").query(Long.class).single()).isEqualTo(290_000L);
     }
 
     @Test

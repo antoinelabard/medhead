@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Purge de l'outbox (F12) : supprime les lignes relayées depuis plus longtemps que la rétention, par lots suivant
- * l'ordre de séquence, chaque lot dans sa propre transaction courte, jusqu'à un lot incomplet. Une ligne non publiée
+ * l'ordre de publication, chaque lot dans sa propre transaction courte, jusqu'à un lot incomplet. Une ligne non publiée
  * n'est jamais lue ni touchée, quel que soit son âge, et la purge ne prend pas le verrou du relais (AD-6) : elle ne
  * supprime que des lignes que le relais ne relit plus. En cas d'échec, elle avertit et réessaie au passage suivant.
  *
@@ -25,6 +25,19 @@ import org.springframework.stereotype.Component;
 class OutboxPurge implements DisposableBean {
 
     private static final Logger log = LoggerFactory.getLogger(OutboxPurge.class);
+
+    /**
+     * Sélection d'un lot : lignes relayées et expirées, les plus anciennement relayées d'abord (le relais marque dans
+     * l'ordre de séquence), lues par l'index partiel {@code outbox_published} (migration {@code V3}) : les lignes
+     * non relayées et les lignes récentes ne sont jamais parcourues. Sur l'outbox d'un tir, PostgreSQL lit l'index
+     * dans l'ordre (Index Only Scan, sans tri) ; quand le lot dépasse les lignes expirées, il peut aussi trier ces
+     * seules lignes.
+     */
+    static final String SELECT_BATCH = """
+            SELECT sequence FROM outbox
+            WHERE published_at IS NOT NULL
+              AND published_at < now() - make_interval(secs => :retentionSeconds)
+            ORDER BY published_at, sequence LIMIT :batch""";
 
     private final JdbcClient jdbc;
     private final OutboxPurgeProperties properties;
@@ -84,18 +97,13 @@ class OutboxPurge implements DisposableBean {
     }
 
     /**
-     * Supprime au plus un lot de lignes relayées et expirées, les plus anciennes en séquence d'abord. Hors de toute
+     * Supprime au plus un lot de lignes relayées et expirées, les plus anciennement relayées d'abord. Hors de toute
      * transaction englobante, l'instruction est validée seule.
      *
      * @return nombre de lignes supprimées
      */
     int purgeBatch() {
-        return jdbc.sql("""
-                        DELETE FROM outbox WHERE sequence IN (
-                          SELECT sequence FROM outbox
-                          WHERE published_at IS NOT NULL
-                            AND published_at < now() - make_interval(secs => :retentionSeconds)
-                          ORDER BY sequence LIMIT :batch)""")
+        return jdbc.sql("DELETE FROM outbox WHERE sequence IN (" + SELECT_BATCH + ")")
                 .param("retentionSeconds", properties.retention().toMillis() / 1000.0)
                 .param("batch", properties.batchSize())
                 .update();
