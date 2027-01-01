@@ -49,13 +49,16 @@ management:
           include: readinessState,localView,warmUp
 
   # Latence HTTP en histogramme, avec un seuil à 200 ms (AD-15) : buckets exposés sur /actuator/prometheus, dont
-  # le="0.2", pour les quantiles calculés par Prometheus. Limité à http.server.requests.
+  # le="0.2", pour les quantiles calculés par Prometheus. Même principe pour les appels à OSRM, avec un seuil au
+  # délai OSRM (80 ms par défaut, AD-8). Limité à ces deux métriques.
   metrics:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+        medhead.routing.osrm.calls: true
       slo:
         http.server.requests: 200ms
+        medhead.routing.osrm.calls: ${MEDHEAD_RECOMMENDATION_SERVICE_ROUTING_TIMEOUT:80ms}
 
 logging:
   structured:

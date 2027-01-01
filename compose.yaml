@@ -181,18 +181,14 @@ services:
 
   # JMeter 5.6.3 (AD-16), lancé par tests/load/run.sh avec « docker compose run » ; jeton medhead-load-test obtenu
   # auprès de Keycloak sur backend avec le secret de .env, jamais écrit dans les résultats. Le client existe une fois
-  # keycloak-load-test-client terminé avec succès.
+  # keycloak-load-test-client terminé avec succès. Fils en nombre fixe à connexions réutilisées : aucun réglage des
+  # ports éphémères n'est nécessaire.
   jmeter:
     image: medhead/jmeter:${MEDHEAD_IMAGE_TAG:-local}
     build:
       context: tests/load
     profiles: [load]
     networks: [backend]
-    # Le modèle ouvert ouvre une connexion par arrivée : sans réemploi des ports en TIME_WAIT, le client épuise
-    # ses ports éphémères (BindException) bien avant le service.
-    sysctls:
-      net.ipv4.ip_local_port_range: "1024 65535"
-      net.ipv4.tcp_tw_reuse: "1"
     environment:
       MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET: ${MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET:-}
     volumes:

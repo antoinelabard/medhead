@@ -4,15 +4,17 @@
 # Démarre le projet Compose medhead-load (profil load : jeux scenario et load-2000, remise des lits active ; profil
 # observability : Prometheus et Grafana), à part de la pile de démonstration (projet medhead, jamais touchée), attend
 # le relais de l'outbox puis la readiness, ajoute le client Keycloak medhead-load-test (keycloak-load-test-client, profil
-# load seulement), joue tests/load/recommendation.jmx (montée puis palier) en direct dans
-# Grafana, produit le rapport HTML JMeter du seul palier dans tests/load/results/<horodatage>/report/, puis supprime
-# le projet (down -v), même en cas d'échec. Par défaut, PostgreSQL et Kafka de medhead-load écrivent en tmpfs
-# (tests/load/compose.tmpfs.yaml) : le tir ne démarre que si la mémoire disponible couvre les tmpfs + 3 Gio.
+# load seulement), joue tests/load/recommendation.jmx (fils fixes à connexions réutilisées, arrivées de Poisson à
+# cadence imposée : montée puis palier) en direct dans Grafana, produit le rapport HTML JMeter du seul palier dans
+# tests/load/results/<horodatage>/report/, puis supprime le projet (down -v), même en cas d'échec. Par défaut,
+# PostgreSQL et Kafka de medhead-load écrivent en tmpfs (tests/load/compose.tmpfs.yaml) : le tir ne démarre que si la
+# mémoire disponible couvre les tmpfs + 3 Gio.
 #
-# Usage : tests/load/run.sh [--ramp-up SECONDES] [--hold SECONDES] [--rate REQ_PAR_S] [--disk] [--keep]
+# Usage : tests/load/run.sh [--ramp-up SECONDES] [--hold SECONDES] [--rate REQ_PAR_S] [--threads N] [--disk] [--keep]
 #   --ramp-up  durée de la montée de 0 au débit visé (120 par défaut)
 #   --hold     durée du palier mesuré (300 par défaut)
 #   --rate     débit visé, en requêtes par seconde (800 par défaut)
+#   --threads  fils JMeter, donc connexions, au plus (300 par défaut ; au-delà de débit × latence au pire)
 #   --disk     PostgreSQL et Kafka sur leurs volumes nommés (disque de la machine) au lieu des tmpfs
 #   --keep     laisse le projet medhead-load démarré pour inspection
 #              (à supprimer ensuite : docker compose -p medhead-load --profile load --profile observability down -v)
@@ -34,10 +36,13 @@ MEM_MARGIN_GIB=3
 ramp_up=120
 hold=300
 rate=800
+threads=300
+# Requêtes du début du tir comptées à part (montée comprise).
+FIRST=1000
 keep=false
 disk=false
 
-usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; }
 die() { echo "run.sh : $*" >&2; exit 1; }
 positive() { [[ "$2" =~ ^[1-9][0-9]*$ ]] || die "$1 attend un entier positif"; }
 
@@ -46,6 +51,7 @@ while [ $# -gt 0 ]; do
         --ramp-up) positive "$1" "${2:-}"; ramp_up=$2; shift 2 ;;
         --hold) positive "$1" "${2:-}"; hold=$2; shift 2 ;;
         --rate) positive "$1" "${2:-}"; rate=$2; shift 2 ;;
+        --threads) positive "$1" "${2:-}"; threads=$2; shift 2 ;;
         --disk) disk=true; shift ;;
         --keep) keep=true; shift ;;
         -h|--help) usage; exit 0 ;;
@@ -204,6 +210,11 @@ echo "Tableau de bord en direct : http://${grafana_address:-127.0.0.1:${MEDHEAD_
 
 echo "Démarrage de l'instance mesurée recommendation-service-load (2 CPU, 1 Go)…"
 compose up -d --wait --wait-timeout 300 recommendation-service-load
+# Limites effectives de l'instance mesurée (cpus, mem_limit), lues sur le conteneur pour run.txt.
+instance_limits=$(docker inspect -f '{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}}' \
+    "$(compose ps -q recommendation-service-load | head -n 1)" 2>/dev/null \
+    | awk '{ printf "cpus %s, mem_limit %s", ($1 > 0 ? $1 / 1e9 : "illimité"), \
+        ($2 > 0 ? sprintf("%.2f Gio", $2 / 1073741824) : "illimitée") }' || true)
 
 # Le realm importé n'a pas le client de charge (AD-10) : le service ponctuel l'ajoute avec le secret de .env. Cet
 # appel explicite fait l'ordre : jmeter est lancé avec --no-deps, son depends_on de compose.yaml ne joue pas ici.
@@ -217,30 +228,31 @@ mkdir -p "$results"
 {
     echo "date : $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "commit : $(git rev-parse HEAD 2>/dev/null || echo inconnu)$(git diff --quiet HEAD 2>/dev/null || echo ' (modifications locales)')"
-    echo "arguments : --ramp-up $ramp_up --hold $hold --rate $rate$([ "$disk" = true ] && echo ' --disk')$([ "$keep" = true ] && echo ' --keep')"
+    echo "arguments : --ramp-up $ramp_up --hold $hold --rate $rate --threads $threads$([ "$disk" = true ] && echo ' --disk')$([ "$keep" = true ] && echo ' --keep')"
     if [ "$storage" = tmpfs ]; then
         echo "stockage : tmpfs (PostgreSQL et Kafka, $TMPFS_FILE : ${tmpfs_gib} Gio, requis $required_gib Gio)"
     else
         echo "stockage : disque (PostgreSQL et Kafka sur volumes nommés)"
     fi
+    echo "instance mesurée : ${instance_limits:-limites illisibles}"
     echo "processeurs : $(nproc)"
     echo "mémoire totale : $(awk '/^MemTotal:/ { printf "%.1f Gio", $2 / 1048576 }' /proc/meminfo)"
     echo "mémoire disponible au départ : $(gib "$mem_available_kib")"
     echo "conteneurs en cours d'exécution :"
     docker ps --format '  {{.Names}}' | sort
 } > "$results/run.txt"
-echo "Tir : montée ${ramp_up} s puis palier ${hold} s à ${rate} req/s…"
+echo "Tir : montée ${ramp_up} s puis palier ${hold} s à ${rate} req/s, ${threads} fils…"
 compose run -d -T --no-deps --name "$TEST_CONTAINER" jmeter \
     -n -t /opt/medhead/recommendation.jmx -l /results/results.jtl -j /results/jmeter.log \
-    -JrampUp="$ramp_up" -Jhold="$hold" -Jrate="$rate" \
+    -JrampUp="$ramp_up" -Jhold="$hold" -Jrate="$rate" -Jthreads="$threads" \
     -Jjmeter.save.saveservice.output_format=csv -Jjmeter.save.saveservice.response_data=false \
     -Jjmeter.save.saveservice.samplerData=false -Jjmeter.save.saveservice.requestHeaders=false \
     -Jjmeter.save.saveservice.responseHeaders=false \
     -Lorg.apache.jmeter.threads=WARN >/dev/null
 docker logs -f "$TEST_CONTAINER" 2>/dev/null | grep --line-buffered -E '^(summary|Tidying)' &
-# Garde-fou : un service saturé fait s'accumuler les fils du modèle ouvert, et JMeter peut ne plus s'arrêter
-# (limite de fils du conteneur). Au-delà de montée + palier + 3 min : StopTestNow, puis SIGTERM à la JVM, dont
-# le crochet d'arrêt écrit les derniers résultats.
+# Garde-fou : le groupe de fils s'arrête de lui-même après montée + palier, mais un service bloqué peut retenir des
+# requêtes en cours. Au-delà de montée + palier + 3 min : StopTestNow, puis SIGTERM à la JVM, dont le crochet
+# d'arrêt écrit les derniers résultats.
 running() { [ "$(docker inspect -f '{{.State.Running}}' "$TEST_CONTAINER" 2>/dev/null)" = true ]; }
 wait_stopped() { local until=$((SECONDS + $1)); while running && [ $SECONDS -lt $until ]; do sleep 2; done; ! running; }
 deadline=$((SECONDS + ramp_up + hold + 180))
@@ -291,9 +303,10 @@ rejected=$(awk -F, '$3 ~ /^recommendation/ && ($4 == "401" || $4 == "403") { pri
 grep -q ',recommendation' "$results/results.jtl" \
     || die "aucune requête de recommandation jouée ($results/jmeter.log) : aucun rapport."
 
-# Rapport du palier seul, demande de jeton écartée. Le modèle ouvert compte son calendrier depuis le début du test
-# (début de la demande de jeton en setUp), pas depuis la fin du setUp ni depuis la première requête : les arrivées
-# en retard pendant le setUp partent aussitôt. Le palier va donc de ce début + montée à ce début + montée + palier.
+# Rapport du palier seul, demande de jeton écartée. Le minuteur des arrivées compte son calendrier depuis le début du
+# test (début de la demande de jeton en setUp), pas depuis la fin du setUp ni depuis la première requête : les
+# arrivées en retard pendant le setUp partent aussitôt. Le palier va donc de ce début + montée à ce début + montée
+# + palier.
 hold_start=$(( (token_start + 999) / 1000 + ramp_up ))
 hold_end=$(( hold_start + hold - 1 ))
 compose run -T --no-deps --name "$REPORT_CONTAINER" jmeter \
@@ -312,16 +325,30 @@ docker cp "$REPORT_CONTAINER:/results/report" "$results/report" >/dev/null
 
 guard_results || exit 1
 
+# Début du tir, à part du palier : les $FIRST premières requêtes de recommandation par heure de départ, montée
+# comprise (jeton écarté), avec leurs réponses degraded et not-requested, d'après les libellés du plan.
+# Sans head : sous pipefail, sort interrompu (SIGPIPE) ferait échouer le script.
+awk -F, '$3 ~ /^recommendation/ { print $1 "," $3 }' "$results/results.jtl" | sort -t, -k1,1n \
+    | awk -F, -v first="$FIRST" '
+        NR > first { next }
+        { n++ } $2 ~ /-degraded/ { degraded++ } $2 ~ /-not-requested/ { notreq++ }
+        END {
+            printf "Début du tir (%d premières requêtes%s) : degraded %d (%.2f %%), not-requested %d (%.2f %%)\n", \
+                n, (n < first ? sprintf(", tir court : %d attendues", first) : ""), \
+                degraded, n ? 100 * degraded / n : 0, notreq, n ? 100 * notreq / n : 0
+        }'
+
 # Résumé du palier, depuis statistics.json du rapport. Critère : débit visé atteint à 5 % près, palier complet (au
 # moins 90 % de palier × débit), p99 < 200 ms, erreurs < 1 %, aucune réponse degraded, moins de 1 % de
 # not-requested, instance mesurée ni tuée ni redémarrée. La ligne Total compte aussi degraded et not-requested.
-awk -v rate="$rate" -v hold="$hold" -v instance="$instance_problem" '
+awk -v rate="$rate" -v hold="$hold" -v threads="$threads" -v instance="$instance_problem" '
     /^  "[^"]+" : \{/ { split($0, q, "\""); name = q[2] }
     /"sampleCount"/ { gsub(/[ ,]/, "", $3); count[name] = $3 + 0 }
     /"errorPct"/ { gsub(/[ ,]/, "", $3); errors[name] = $3 + 0 }
     /"throughput"/ { gsub(/[ ,]/, "", $3); throughput[name] = $3 + 0 }
     /"pct2ResTime"/ { gsub(/[ ,]/, "", $3); p95[name] = $3 + 0 }
     /"pct3ResTime"/ { gsub(/[ ,]/, "", $3); p99[name] = $3 + 0 }
+    /"meanResTime"/ { gsub(/[ ,]/, "", $3); mean[name] = $3 + 0 }
     function fail(reason) { reasons = reasons (reasons == "" ? "" : " ; ") reason }
     END {
         if (!("Total" in count) || count["Total"] == 0) {
@@ -344,7 +371,15 @@ awk -v rate="$rate" -v hold="$hold" -v instance="$instance_problem" '
             printf "Attention : palier incomplet, %d requêtes pour %d attendues (arrêt précoce ?)\n", total, hold * rate
             fail("palier incomplet")
         }
-        if (throughput["Total"] < 0.95 * rate) fail("débit visé non atteint")
+        if (throughput["Total"] < 0.95 * rate) {
+            # Cadence imposée seulement si un fil est libre à chaque arrivée : sinon elle suit les temps de réponse.
+            needed = rate * mean["Total"] / 1000
+            printf "Attention : débit servi %.1f req/s inférieur à la cible %d ; %d fils pour environ %.0f " \
+                "occupés en moyenne (débit visé × temps moyen) : %s\n", throughput["Total"], rate, threads, needed, \
+                (needed >= 0.8 * threads ? "fils tous occupés, arrivées en retard (--threads)" \
+                                         : "les fils suffisent, retard d\047une autre cause (JMeter saturé, arrêt précoce)")
+            fail("débit visé non atteint")
+        }
         if (p99["Total"] >= 200) fail("p99 >= 200 ms")
         if (errors["Total"] >= 1) fail("erreurs >= 1 %")
         if (degraded > 0) fail("réponses degraded")

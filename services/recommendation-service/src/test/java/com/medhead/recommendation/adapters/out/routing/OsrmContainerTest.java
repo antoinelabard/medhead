@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.within;
 
 import com.medhead.recommendation.domain.GeoPoint;
 import com.medhead.recommendation.support.IntegrationTest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
@@ -21,7 +22,7 @@ class OsrmContainerTest extends IntegrationTest {
     @Test
     void roadDistancesAcrossTheThamesFromThamesmead() {
         OsrmTravelDistance adapter = new OsrmTravelDistance(new RoutingProperties(URI.create(osrmUrl()),
-                Duration.ofSeconds(5), 5, 1.3, Duration.ofSeconds(5)));
+                Duration.ofSeconds(5), 5, 1.3, Duration.ofSeconds(5)), new SimpleMeterRegistry());
         GeoPoint thamesmead = new GeoPoint(51.5040, 0.1160);
         GeoPoint beckton = new GeoPoint(51.5160, 0.0700);
         GeoPoint plumstead = new GeoPoint(51.4890, 0.0590);
@@ -36,7 +37,7 @@ class OsrmContainerTest extends IntegrationTest {
     @Test
     void osrmDoesNotLogRequestCoordinates() {
         OsrmTravelDistance adapter = new OsrmTravelDistance(new RoutingProperties(URI.create(osrmUrl()),
-                Duration.ofSeconds(5), 5, 1.3, Duration.ofSeconds(5)));
+                Duration.ofSeconds(5), 5, 1.3, Duration.ofSeconds(5)), new SimpleMeterRegistry());
         GeoPoint emergency = new GeoPoint(51.4975, 0.1234);
 
         List<OptionalDouble> distances = adapter.distancesMeters(emergency, List.of(new GeoPoint(51.4890, 0.0590)));
