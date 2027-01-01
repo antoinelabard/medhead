@@ -64,6 +64,10 @@ medhead:
       bed-replenish: ${MEDHEAD_HOSPITAL_REGISTRY_BED_REPLENISH:false}
     outbox:
       poll-interval: ${MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_POLL_INTERVAL:200ms}
+      # Lot envoyé sans attente unitaire, puis accusés attendus ensemble au plus send-timeout ; un lot plein
+      # enchaîne sur le suivant. Défaut du lot fixé par la mesure (story 8 de epic-tenue-en-charge).
+      batch-size: ${MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_BATCH_SIZE:1000}
+      send-timeout: ${MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_SEND_TIMEOUT:5s}
       # Purge des lignes relayées depuis plus longtemps que la rétention (F12) ; les non relayées restent.
       purge:
         retention: ${MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_PURGE_RETENTION:1h}
