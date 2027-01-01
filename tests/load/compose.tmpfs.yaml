@@ -1,0 +1,19 @@
+# Complément de compose.yaml pour les tirs de charge (projet medhead-load seul, ajouté par tests/load/run.sh sauf
+# avec --disk) : PostgreSQL et Kafka écrivent en mémoire (tmpfs de taille bornée) au lieu des volumes nommés, pour
+# que la latence du disque de la machine (fsync du WAL) ne fausse pas la mesure. Les volumes restent déclarés dans
+# compose.yaml ; !reset les retire de ces deux services. run.sh lit les tailles (size=…g) de ce fichier pour vérifier
+# la mémoire disponible avant de démarrer.
+# restart "no" : un tmpfs revient vide au redémarrage du conteneur ; PostgreSQL ou Kafka en échec (tmpfs plein)
+# reste arrêté, sans réinitialiser ses données en plein tir, et run.sh le signale.
+services:
+  postgres:
+    restart: "no"
+    volumes: !reset []
+    tmpfs:
+      - /var/lib/postgresql:size=3g
+  kafka:
+    restart: "no"
+    volumes: !reset []
+    tmpfs:
+      # Kafka tourne en appuser (1000:1000) et ne peut pas formater un tmpfs appartenant à root.
+      - /var/lib/kafka/data:size=2g,uid=1000,gid=1000
