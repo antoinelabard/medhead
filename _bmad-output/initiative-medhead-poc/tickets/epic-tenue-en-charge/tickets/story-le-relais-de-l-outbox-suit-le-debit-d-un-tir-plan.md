@@ -90,7 +90,7 @@ context:
 - [x] `_bmad-output/initiative-medhead-poc/deferred-work.md` -- entrées « débit du relais » et « coût de la purge » : résolution avec les mesures de la Verification (leçon L2).
 
 **Acceptance Criteria:**
-- Given un tir par défaut, démo arrêtée, when le palier tourne, then les lignes non relayées restent bornées (échantillon toutes les 15 s) et retombent à zéro dans la minute qui suit la fin du tir.
+- Given un tir par défaut, démo arrêtée, when le palier tourne, then les lignes non relayées restent bornées (échantillon toutes les 15 s) et retombent à zéro dans la minute qui suit la dernière écriture dans l'outbox (critère reformulé par l'utilisateur le 2027-01-01).
 - Given la suite de `hospital-registry`, then les tests existants gardent leur résultat et les nouveaux sont verts.
 
 ## Implementation Notes
@@ -116,7 +116,7 @@ context:
 ### 2027-01-01 — Review pass
 - verdicts: 5 findings — high 0, medium 1, low 3, false 1, maybe-false 0
 - findings:
-  - `[medium]` `[defer]` Critère « retombent à zéro dans la minute qui suit la fin du tir » non tenu tel qu'écrit : l'outbox n'atteint 0 que 12 min 30 s après le tir, parce que le consommateur des demandes du registre (~400/s) rattrape son retard et écrit encore ; la Plan Change Log le réinterprète (« 0 dans les 15 s après la dernière écriture ») sans renégociation humaine — réel ; le relais suit (≤ 285 lignes en attente), la cause est hors périmètre ; décision utilisateur requise avant merge (règle d'arrêt de la chaîne : critère à renégocier).
+  - `[medium]` `[defer]` (tranché le 2027-01-01 : critère reformulé par l'utilisateur, débit du consommateur en nouvelle story) Critère « retombent à zéro dans la minute qui suit la fin du tir » non tenu tel qu'écrit : l'outbox n'atteint 0 que 12 min 30 s après le tir, parce que le consommateur des demandes du registre (~400/s) rattrape son retard et écrit encore ; la Plan Change Log le réinterprète (« 0 dans les 15 s après la dernière écriture ») sans renégociation humaine — réel ; le relais suit (≤ 285 lignes en attente), la cause est hors périmètre ; décision utilisateur requise avant merge (règle d'arrêt de la chaîne : critère à renégocier).
   - `[low]` `[patch]` `aPartialBatchEndsTheCycle` ne peut pas échouer (« d » inséré après le cycle) — corrigé : « d » est inséré pendant l'envoi de « c » et le test vérifie qu'il n'est pas envoyé dans ce cycle.
   - `[false]` `[reject]` Renvois accumulés dans le producteur après un délai dépassé jusqu'à remplir `buffer.memory` et bloquer 60 s — `application.yml` fixe `delivery.timeout.ms: 10000` et `max.block.ms: 5000` : les envois en attente expirent en 10 s, au plus deux copies d'un lot coexistent, et un blocage est borné à 5 s.
   - `[low]` `[patch]` Borne de durée du test de délai dépassé trop serrée pour la CI — corrigé : délai 500 ms, borne < 1 000 ms (une attente par ligne en prendrait au moins 1 000).
