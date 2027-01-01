@@ -7,6 +7,7 @@ import com.medhead.recommendation.application.port.TravelDistanceUnavailableExce
 import com.medhead.recommendation.domain.GeoPoint;
 import com.sun.net.httpserver.HttpServer;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -48,7 +49,7 @@ class OsrmCircuitBreakerTest {
         server.start();
         adapter = new OsrmTravelDistance(new RoutingProperties(
                 URI.create("http://127.0.0.1:" + server.getAddress().getPort()), Duration.ofMillis(500), 5, 1.3,
-                Duration.ofMillis(300)));
+                Duration.ofMillis(300)), new SimpleMeterRegistry());
     }
 
     @AfterEach

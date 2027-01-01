@@ -7,6 +7,7 @@ import com.medhead.recommendation.domain.GeoPoint;
 import com.medhead.recommendation.domain.ServiceArea;
 import com.sun.net.httpserver.HttpServer;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -77,7 +78,7 @@ class OsrmWarmUpTest {
         server.start();
         adapter = new OsrmTravelDistance(new RoutingProperties(
                 URI.create("http://127.0.0.1:" + server.getAddress().getPort()), TIMEOUT, 5, 1.3,
-                Duration.ofSeconds(5)));
+                Duration.ofSeconds(5)), new SimpleMeterRegistry());
         warmUp = new OsrmWarmUp(adapter, AREA, RETRY);
     }
 

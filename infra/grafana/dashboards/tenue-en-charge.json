@@ -1,7 +1,7 @@
 {
   "uid": "medhead-tenue-en-charge",
   "title": "MedHead : tenue en charge de recommendation-service",
-  "description": "Latence p95/p99, débit et erreurs de l'instance mesurée pendant un tir JMeter (tests/load/run.sh), face aux seuils de 200 ms et 800 req/s.",
+  "description": "Latence p95/p99, débit et erreurs de l'instance mesurée pendant un tir JMeter (tests/load/run.sh), face aux seuils de 200 ms et 800 req/s ; latence des appels à OSRM face au délai de 80 ms et part des réponses degraded et not-requested.",
   "tags": [
     "medhead",
     "tenue-en-charge"
@@ -195,7 +195,7 @@
       "id": 3,
       "type": "timeseries",
       "title": "Erreurs serveur (5xx)",
-      "description": "Part des réponses 5xx (outcome SERVER_ERROR) sur /api/v1/recommendations, fenêtre de 30 s. Ligne : 1 %. Les réponses degraded et not-requested sont des 200 : elles ne comptent que dans le rapport JMeter.",
+      "description": "Part des réponses 5xx (outcome SERVER_ERROR) sur /api/v1/recommendations, fenêtre de 30 s. Ligne : 1 %. Les réponses degraded et not-requested sont des 200 : elles ont leur propre panneau.",
       "datasource": {
         "type": "prometheus",
         "uid": "medhead-prometheus"
@@ -335,6 +335,177 @@
           "legendFormat": "4xx",
           "range": true,
           "refId": "A",
+          "interval": ""
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Latence des appels à OSRM p95 et p99 (délai 80 ms)",
+      "description": "Quantiles de medhead_routing_osrm_calls_seconds (appels table de recommendation-service-load à OSRM, préchauffage compris), fenêtre glissante de 30 s, appels refusés par le disjoncteur ouvert (outcome rejected, sans requête) exclus. Ligne rouge : délai de 80 ms, au-delà duquel la recommandation passe au vol d'oiseau (degraded).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "medhead-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "line"
+            },
+            "axisSoftMax": 0.12
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.08
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "medhead-prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(medhead_routing_osrm_calls_seconds_bucket{outcome!=\"rejected\"}[30s])))",
+          "legendFormat": "p95",
+          "range": true,
+          "refId": "A",
+          "interval": ""
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "medhead-prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(medhead_routing_osrm_calls_seconds_bucket{outcome!=\"rejected\"}[30s])))",
+          "legendFormat": "p99",
+          "range": true,
+          "refId": "B",
+          "interval": ""
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Part des réponses degraded et not-requested",
+      "description": "Part des recommandations servies (medhead_recommendations_total, réponses 200) repliées à vol d'oiseau (degraded=true) et dont la demande de réservation n'a pas été accusée dans les 50 ms (reservation=not-requested), fenêtre de 30 s. Ligne rouge : 1 %. Un tir ne compte que sans degraded et avec moins de 1 % de not-requested (AD-8, AD-5).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "medhead-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "line"
+            },
+            "axisSoftMax": 0.05
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.01
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "medhead-prometheus"
+          },
+          "expr": "sum(rate(medhead_recommendations_total{degraded=\"true\"}[30s])) / sum(rate(medhead_recommendations_total[30s]))",
+          "legendFormat": "degraded",
+          "range": true,
+          "refId": "A",
+          "interval": ""
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "medhead-prometheus"
+          },
+          "expr": "sum(rate(medhead_recommendations_total{reservation=\"not-requested\"}[30s])) / sum(rate(medhead_recommendations_total[30s]))",
+          "legendFormat": "not-requested",
+          "range": true,
+          "refId": "B",
           "interval": ""
         }
       ]
