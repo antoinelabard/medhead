@@ -56,4 +56,5 @@ Verify: pendant un tir par défaut, le retard du consommateur des demandes reste
 - Decision: 2027-01-01 — story ajoutée après la story 8, dont le critère de retour à zéro a été reformulé (« après la dernière écriture ») ; elle porte le retour à zéro dans la minute qui suit la fin du tir (choix utilisateur).
 - Decision: 2027-01-01 — placée avant la story 9 : les tirs de référence de la 9 et de la 6 tournent avec le registre définitif (choix utilisateur).
 - Decision: 2027-01-01 — l'agent arrête et relance lui-même la pile de démonstration autour des tirs (choix utilisateur).
+- Decision: 2027-01-01 — critère 1 non tenu sur le disque de la machine ; jugé tenu sur un tir PostgreSQL et Kafka en tmpfs (retard borné vers 20 000, zéro en moins de 30 s), avec la réserve d'une demande à ~600 req/s, à revoir au tir de référence de la story 9 ; condition tmpfs portée par la story 11 (choix utilisateur).
 - Waits on 8 because: même service, même outbox ; le retour à zéro de l'outbox suppose le relais de la story 8.

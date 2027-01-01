@@ -23,7 +23,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Adaptateur entrant : consomme les demandes de réservation en groupe {@code hospital-registry} (AD-5), une fois
- * l'application prête ({@link ReservationListenerStarter}). Un message
+ * l'application prête ({@link ReservationListenerStarter}), par {@link ReservationConsumerProperties#concurrency()}
+ * consommateurs qui se partagent les partitions : chaque partition n'est lue que par un consommateur, demande après
+ * demande, ce qui garde l'ordre des demandes d'un même hôpital. Un message
  * illisible (sans {@code ce_id} valide, d'un autre type ou au payload non conforme) est journalisé sans son contenu
  * puis ignoré ; toute autre erreur remonte au gestionnaire d'erreurs, qui retente la demande sans la perdre.
  */
@@ -44,7 +46,8 @@ class BedReservationListener {
     }
 
     @KafkaListener(id = LISTENER_ID, topics = TOPIC, autoStartup = "false",
-            groupId = "${medhead.hospital-registry.reservations.group-id}")
+            groupId = "${medhead.hospital-registry.reservations.group-id}",
+            concurrency = "${medhead.hospital-registry.reservations.concurrency}")
     void onRequest(ConsumerRecord<String, String> record) {
         Optional<BedReservationRequest> request = parse(record);
         if (request.isEmpty()) {
