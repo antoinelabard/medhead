@@ -11,12 +11,14 @@ spring:
     bootstrap-servers: ${MEDHEAD_RECOMMENDATION_SERVICE_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
       # Demandes de réservation (AD-5) : producteur idempotent, accusé de tous les réplicas. max.block.ms est
-      # aligné sur le délai de publication par ReservationProducerConfiguration.
+      # aligné sur le délai de publication par ReservationProducerConfiguration. linger.ms à 5 ms, loin sous le délai
+      # d'accusé de 50 ms : à ~800 demandes par seconde, les envois d'une fenêtre de 5 ms partent dans une seule
+      # requête au broker au lieu d'une par demande (moins de CPU côté producteur et broker).
       acks: all
       properties:
         enable.idempotence: true
         max.in.flight.requests.per.connection: 5
-        linger.ms: 0
+        linger.ms: 5
   # Serveur de ressources JWT (AD-10) : émetteur public vérifié sans découverte réseau, clés JWKS lues par l'URL
   # interne de Keycloak et mises en cache, audience medhead-api exigée.
   security:

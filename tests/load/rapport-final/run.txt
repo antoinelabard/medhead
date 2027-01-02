@@ -1,0 +1,20 @@
+date : 2027-01-02T09:31:37Z
+commit : d6c2e263b3c1f471512b1f368cc676e9a3387a47 (modifications locales)
+arguments : --ramp-up 120 --hold 300 --rate 800 --threads 300 --keep
+stockage : tmpfs (PostgreSQL et Kafka, tests/load/compose.tmpfs.yaml : 5 Gio, requis 8 Gio)
+instance mesurée : cpus 2, mem_limit 1.00 Gio
+processeurs : 4
+mémoire totale : 15.5 Gio
+mémoire disponible au départ : 13.3 Gio
+conteneurs en cours d'exécution :
+medhead-load-grafana-1
+medhead-load-hospital-registry-1
+medhead-load-kafka-1
+medhead-load-keycloak-1
+medhead-load-postgres-1
+medhead-load-prometheus-1
+medhead-load-recommendation-service-load-1
+medhead-load-routing-service-1
+occupation des tmpfs en fin de tir :
+  postgres /var/lib/postgresql : 1369 Mio occupés sur 3072 Mio (45%)
+  kafka /var/lib/kafka/data : 497 Mio occupés sur 2048 Mio (25%)
