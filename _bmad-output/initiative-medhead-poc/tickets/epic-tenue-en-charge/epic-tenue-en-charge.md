@@ -24,7 +24,7 @@ Le comité dispose d'une mesure reproductible et observable de la tenue en charg
 
 ## Requirements
 
-- R1 (parent R8): un plan JMeter versionné, joué hors CI contre une instance de `recommendation-service` limitée à 2 CPU et 1 Go, montre un temps de réponse p99 inférieur à 200 ms et moins de 1 % d'erreurs sur un palier de 800 requêtes par seconde tenu plusieurs minutes ; le rapport HTML JMeter affiche aussi le p95.
+- R1 (parent R8): un plan JMeter versionné, joué hors CI contre une instance de `recommendation-service` limitée à 2 CPU et 1 Go, mesure sur un palier de 800 requêtes par seconde tenu plusieurs minutes le p95, le p99, les erreurs, les réponses `degraded` et `not-requested` ; un rapport versionné donne le débit le plus haut qui tient le critère (p99 inférieur à 200 ms, moins de 1 % d'erreurs, aucune réponse `degraded`, moins de 1 % de `not-requested`), l'écart à 800 req/s et son goulot mesuré. Tenir ce critère à 800 req/s reste la cible, à remesurer sur une machine qui donne réellement 2 CPU à l'instance (renégocié le 2027-01-02, voir Notes).
 - R2 (parent R15): pendant le tir, un tableau de bord Grafana provisionné au démarrage affiche en direct la latence p95 et p99, le débit et le taux d'erreur de l'API, comparés aux seuils de 200 ms et 800 requêtes par seconde.
 - R3 (parent R8): la mesure part d'une instance chaude : dès la première requête du tir, les distances sont routières sur toute l'emprise, et aucune demande de réservation n'est renvoyée `not-requested` faute de connexion Kafka établie (reports F17 et envoi Kafka à froid).
 - R4 (parent R8): pendant et après un tir, l'outbox de `hospital-registry` ne grossit pas sans fin : les lignes relayées sont purgées (report F12).
@@ -38,7 +38,7 @@ Le comité dispose d'une mesure reproductible et observable de la tenue en charg
 
 ## Done when
 
-- Le rapport JMeter montre un p99 inférieur à 200 ms et moins de 1 % d'erreurs à 800 requêtes par seconde sur une instance limitée à 2 CPU et 1 Go, partie chaude.
+- Le rapport versionné (`tests/load/rapport-final/`) mesure le palier de 800 requêtes par seconde sur une instance limitée à 2 CPU et 1 Go, partie chaude, et donne le débit le plus haut qui tient le critère, l'écart à 800 req/s et son goulot.
 - Pendant le test, le tableau de bord Grafana affiche latence p95/p99, débit et erreurs avec les seuils en référence.
 - Le plan, la configuration de supervision et la procédure de lancement sont versionnés et décrits dans la section du readme propre à cet epic.
 
@@ -78,3 +78,4 @@ Le comité dispose d'une mesure reproductible et observable de la tenue en charg
 - Decision: 2027-01-01 — story 10 : critère 1 non tenu sur le disque de la machine (`fsync` du WAL de PostgreSQL, SSD SATA) ; jugé tenu sur un tir PostgreSQL et Kafka en tmpfs, avec la réserve d'une demande à ~600 req/s (choix utilisateur). Story 11, « Les tirs de charge ne dépendent pas du disque de la machine », ajoutée avant la story 9 ; ordre 5 → 8 → 10 → 11 → 9 → 6 → 7 ; instance mesurée inchangée (2 CPU, 1 Go), machine plus puissante gardée en recours si le CPU bloque encore (choix utilisateur).
 - Decision: 2027-01-01 — story 6 découpée : la story 9, « Le chemin OSRM et le tir de charge sont observables » (métriques OSRM et `degraded`, JMeter à connexions réutilisées, début du tir compté, nouveau tir de référence), passe avant elle ; le plan de la story 6 s'écrit sur ce tir ; ordre 5 → 8 → 9 → 6 → 7 (choix utilisateur).
 - Decision: 2026-12-29 — démarrage sous forte charge (rafale du début de tir) reporté de la story 3 à la story 6 (choix utilisateur) ; 2026-12-30 — porté par le critère 6 de la story 6, qui couvre aussi R3 (choix utilisateur).
+- Decision: 2027-01-02 — critère de R1 renégocié (choix utilisateur) : la story 6 ne tient pas p99 < 200 ms à 800 req/s sur la machine des mesures (4 CPU partagés par tous les conteneurs du tir ; l'instance n'obtient que ~1,1 de ses 2 CPU). Deux tirs finaux : 800 req/s servies, 0 % d'erreurs, p99 385 et 457 ms, 94 à 95 % de `degraded` ; critère tenu jusqu'à 200 req/s (`tests/load/rapport-final/synthese.md`, PR #65). R1 et « Done when » demandent désormais la mesure honnête (débit le plus haut tenu, écart, goulot) ; 800 req/s reste la cible de R8, à remesurer sur une machine plus puissante par la fondation production-ready (entrée dans `deferred-work.md`). Story 7 (refactor sweep) puis rétrospective.
