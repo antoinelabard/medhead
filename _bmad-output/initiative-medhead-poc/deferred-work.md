@@ -126,6 +126,10 @@
 - source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-tenue-en-charge/tickets/story-l-instance-tient-800-requetes-par-seconde-sous-200-ms-plan.md`
   summary: L'attente d'une place du client OSRM (`MAX_CONCURRENT_CALLS` = 32) est comptée `timeout` et compte pour le disjoncteur, comme un délai d'OSRM. Jamais saturée aux tirs de la story 6 (~45 à 60 appels/s émis), mais rien ne le mesure : une file locale se lirait comme une lenteur d'OSRM et pourrait ouvrir le disjoncteur. À distinguer (compteur d'attentes ou issue à part, AD-15) si un tir sur une machine plus puissante émet beaucoup plus d'appels.
   evidence: `OsrmTravelDistance.send` (`tryAcquire` dans la limite du délai) ; revue approfondie du 2027-01-02.
+- source_plan: `_bmad-output/initiative-medhead-poc/tickets/epic-tenue-en-charge/tickets/story-l-instance-tient-800-requetes-par-seconde-sous-200-ms-plan.md`
+  summary: Pour la fondation production-ready : R8 (p99 < 200 ms à 800 req/s, moins de 1 % d'erreurs, aucune `degraded`, moins de 1 % de `not-requested`) n'est pas prouvé. epic-tenue-en-charge l'a renégocié en mesure honnête (décision utilisateur du 2027-01-02) : critère tenu jusqu'à 200 req/s sur un poste à 4 CPU partagés par JMeter, l'instance et toute la pile. Rejouer `tests/load/run.sh` (deux tirs par défaut) sur une machine où l'instance obtient réellement ses 2 CPU (plus de cœurs, ou JMeter et l'observabilité sur une autre machine), avec les relevés de retard et d'outbox.
+  evidence: `tests/load/rapport-final/synthese.md` (tirs `20270102T091536Z` et `20270102T093137Z`) ; Notes de epic-tenue-en-charge, décision du 2027-01-02.
+
 
 ## Traités
 
