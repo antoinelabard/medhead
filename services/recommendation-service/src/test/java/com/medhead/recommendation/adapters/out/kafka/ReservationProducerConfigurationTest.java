@@ -12,7 +12,8 @@ import org.springframework.kafka.core.ProducerFactory;
 
 /**
  * Le producteur réellement construit par Spring respecte AD-5 : idempotent, accusé de tous les réplicas, et jamais
- * bloqué au-delà du délai de publication (ici 5 s, la valeur des tests).
+ * bloqué au-delà du délai de publication (ici 5 s, la valeur des tests) ; l'attente de regroupement ({@code linger.ms})
+ * vaut les 5 ms retenues par la story 6, loin sous le délai d'accusé de 50 ms de {@code application.yml}.
  */
 @SpringBootTest
 class ReservationProducerConfigurationTest extends IntegrationTest {
@@ -31,5 +32,6 @@ class ReservationProducerConfigurationTest extends IntegrationTest {
         assertThat(String.valueOf(config.get(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG))).isEqualTo("true");
         assertThat(Long.parseLong(String.valueOf(config.get(ProducerConfig.MAX_BLOCK_MS_CONFIG))))
                 .isEqualTo(reservation.publishTimeout().toMillis());
+        assertThat(Long.parseLong(String.valueOf(config.get(ProducerConfig.LINGER_MS_CONFIG)))).isEqualTo(5L);
     }
 }

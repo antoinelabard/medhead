@@ -8,7 +8,10 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -17,15 +20,18 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalDouble;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Adaptateur sortant : distances routières par l'appel {@code table} d'OSRM ({@code routing-service}), qui renvoie
@@ -38,15 +44,21 @@ import tools.jackson.databind.JsonNode;
  * deux appels d'essai décident de sa fermeture. Le préchauffage ({@link #warmUp(GeoPoint, List)}) contourne le
  * disjoncteur.
  *
+ * <p>Client HTTP du JDK en HTTP/1.1 explicite (aucune tentative h2c vers {@code osrm-routed}), connexions
+ * réutilisées d'un appel à l'autre (un appel annulé à l'échéance ferme la sienne). Le délai OSRM borne l'appel
+ * entier, attente d'une place, connexion, en-têtes et corps compris : au-delà, l'échange est annulé et l'appel compte
+ * comme un délai dépassé. Le client ne compte donc pas deux ou trois délais à la suite (connexion, en-têtes, lecture
+ * du corps).
+ *
  * <p>Chaque appel alimente l'histogramme {@code medhead_routing_osrm_calls_seconds} (étiquettes {@code service} et
  * {@code outcome}, aucune coordonnée, AD-15), dont le seuil au délai OSRM est réglé dans {@code application.yml} :
- * {@code ok} pour une réponse exploitée, {@code timeout} pour un délai dépassé (connexion, en-têtes ou corps),
+ * {@code ok} pour une réponse exploitée, {@code timeout} pour un délai dépassé (appel entier),
  * {@code error} pour tout autre échec,
  * {@code rejected} pour un appel refusé par le disjoncteur ouvert, compté avec une durée nulle puisqu'aucune requête
  * n'est émise. Les appels du préchauffage y figurent aussi.
  */
 @Component
-class OsrmTravelDistance implements TravelDistancePort {
+class OsrmTravelDistance implements TravelDistancePort, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(OsrmTravelDistance.class);
 
@@ -61,17 +73,31 @@ class OsrmTravelDistance implements TravelDistancePort {
         }
     }
 
-    private final RestClient client;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    /**
+     * Appels en cours au plus vers {@code osrm-routed} : au-delà, l'appel attend une place dans la limite de son délai,
+     * puis compte comme un délai dépassé. La place d'un appel annulé à l'échéance est rendue aussitôt, alors que le
+     * client du JDK ferme encore sa connexion : le nombre de connexions ouvertes peut donc dépasser brièvement cette
+     * borne quand des délais expirent en rafale.
+     */
+    static final int MAX_CONCURRENT_CALLS = 32;
+
+    private final HttpClient client;
+    private final String baseUrl;
+    private final Duration timeout;
+    private final Semaphore slots = new Semaphore(MAX_CONCURRENT_CALLS);
     private final CircuitBreaker breaker;
-    private final long timeoutNanos;
     private final Map<Outcome, Timer> calls = new EnumMap<>(Outcome.class);
 
     OsrmTravelDistance(RoutingProperties properties, MeterRegistry meterRegistry) {
-        HttpClient httpClient = HttpClient.newBuilder().connectTimeout(properties.timeout()).build();
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(properties.timeout());
-        this.timeoutNanos = properties.timeout().toNanos();
-        this.client = RestClient.builder().baseUrl(properties.url().toString()).requestFactory(requestFactory).build();
+        // Délai de connexion égal au délai OSRM : jamais atteint avant l'échéance de l'appel entier, qui le contient.
+        this.client = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(properties.timeout())
+                .build();
+        String url = properties.url().toString();
+        this.baseUrl = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+        this.timeout = properties.timeout();
         this.breaker = CircuitBreaker.of("osrm", CircuitBreakerConfig.custom()
                 .slidingWindowType(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED)
                 .slidingWindowSize(10)
@@ -120,6 +146,12 @@ class OsrmTravelDistance implements TravelDistancePort {
         table(origin, destinations);
     }
 
+    /** Arrêt du contexte : le client HTTP libère son sélecteur et ses fils, sans attendre les échanges en cours. */
+    @Override
+    public void close() {
+        client.shutdownNow();
+    }
+
     /** État du disjoncteur, pour les tests. */
     CircuitBreaker.State breakerState() {
         return breaker.getState();
@@ -132,52 +164,98 @@ class OsrmTravelDistance implements TravelDistancePort {
         String coordinates = points.stream()
                 .map(p -> String.format(Locale.ROOT, "%.6f,%.6f", p.longitude(), p.latitude()))
                 .collect(Collectors.joining(";"));
+        // Coordonnées formatées (chiffres, point, signe) : chemin littéral, séparateurs OSRM non encodés.
+        HttpRequest request = HttpRequest.newBuilder(
+                        URI.create(baseUrl + "/table/v1/driving/" + coordinates + "?sources=0&annotations=distance"))
+                .GET()
+                .build();
         long start = System.nanoTime();
         Outcome outcome = Outcome.ERROR;
         try {
-            JsonNode response;
-            try {
-                response = client.get()
-                        // Coordonnées formatées (chiffres, point, signe) : chemin littéral, séparateurs OSRM non encodés.
-                        .uri(uri -> uri.path("/table/v1/driving/" + coordinates)
-                                .queryParam("sources", 0)
-                                .queryParam("annotations", "distance")
-                                .build())
-                        .retrieve()
-                        .body(JsonNode.class);
-            } catch (RuntimeException e) {
-                if (isTimeout(e, System.nanoTime() - start)) {
-                    outcome = Outcome.TIMEOUT;
-                }
-                // Le message de l'exception contient l'URL, donc les coordonnées : seul son type est repris.
+            HttpResponse<byte[]> response = send(request, start);
+            if (response.statusCode() >= 400) {
+                // Réponse d'erreur d'OSRM (NoSegment en 400, par exemple) : code repris, ni URL ni corps.
                 throw new TravelDistanceUnavailableException(
-                        "OSRM table request failed (" + e.getClass().getSimpleName() + ")", e);
+                        "OSRM table request failed (HTTP " + response.statusCode() + ")");
             }
-            List<OptionalDouble> distances = parse(response, destinations.size());
+            JsonNode body;
+            try {
+                body = JSON.readTree(response.body());
+            } catch (JacksonException e) {
+                throw new TravelDistanceUnavailableException("OSRM table response malformed", e);
+            }
+            List<OptionalDouble> distances = parse(body, destinations.size());
             outcome = Outcome.OK;
             return distances;
+        } catch (OsrmTimeoutException e) {
+            outcome = Outcome.TIMEOUT;
+            throw e;
         } finally {
             calls.get(outcome).record(System.nanoTime() - start, TimeUnit.NANOSECONDS);
         }
     }
 
     /**
-     * Délai dépassé : délai de connexion ou d'en-têtes du client HTTP du JDK, quelle que soit l'exception qui
-     * l'enveloppe, ou échec de lecture survenu après le délai. Le délai de lecture du corps coupe le flux sans
-     * {@link HttpTimeoutException} (simple erreur de lecture, enveloppée en {@code RestClientException}) : seule la
-     * durée écoulée le distingue d'une erreur. Une réponse d'erreur HTTP reçue ({@link RestClientResponseException})
-     * reste une erreur, quelle que soit sa durée.
+     * Émet l'appel et attend la réponse complète jusqu'à l'échéance {@code start} + délai OSRM, attente d'une place
+     * ({@link #MAX_CONCURRENT_CALLS}), connexion, en-têtes et corps compris. À l'échéance, l'échange est annulé
+     * (connexion fermée par le client du JDK).
+     *
+     * @throws OsrmTimeoutException échéance atteinte, ou délai de connexion du client du JDK
+     * @throws TravelDistanceUnavailableException tout autre échec, message sans URL ni coordonnées (AD-15)
      */
-    private boolean isTimeout(Throwable e, long elapsedNanos) {
-        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-            if (cause instanceof HttpTimeoutException) {
-                return true;
+    private HttpResponse<byte[]> send(HttpRequest request, long start) {
+        try {
+            if (!slots.tryAcquire(remaining(start), TimeUnit.NANOSECONDS)) {
+                throw new OsrmTimeoutException(new TimeoutException());
             }
-            if (cause instanceof RestClientResponseException) {
-                return false;
-            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new TravelDistanceUnavailableException("OSRM table request interrupted", e);
         }
-        return elapsedNanos >= timeoutNanos;
+        if (remaining(start) == 0) {
+            // Place obtenue à l'échéance : aucune requête émise sans temps pour recevoir la réponse.
+            slots.release();
+            throw new OsrmTimeoutException(new TimeoutException());
+        }
+        CompletableFuture<HttpResponse<byte[]>> exchange;
+        try {
+            exchange = client.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray());
+        } catch (RuntimeException e) {
+            slots.release();
+            throw new TravelDistanceUnavailableException(
+                    "OSRM table request failed (" + e.getClass().getSimpleName() + ")", e);
+        }
+        // Place rendue à la fin de l'échange, réponse, échec ou annulation.
+        exchange.whenComplete((response, failure) -> slots.release());
+        try {
+            return exchange.get(remaining(start), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            exchange.cancel(true);
+            throw new OsrmTimeoutException(e);
+        } catch (InterruptedException e) {
+            exchange.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new TravelDistanceUnavailableException("OSRM table request interrupted", e);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            if (cause instanceof HttpTimeoutException) {
+                throw new OsrmTimeoutException(cause);
+            }
+            // Le message de l'exception peut contenir l'URL, donc les coordonnées : seul son type est repris.
+            throw new TravelDistanceUnavailableException(
+                    "OSRM table request failed (" + cause.getClass().getSimpleName() + ")", cause);
+        }
+    }
+
+    private long remaining(long start) {
+        return Math.max(timeout.toNanos() - (System.nanoTime() - start), 0);
+    }
+
+    /** Délai OSRM dépassé sur l'appel entier : issue {@code timeout}. */
+    private static final class OsrmTimeoutException extends TravelDistanceUnavailableException {
+        OsrmTimeoutException(Throwable cause) {
+            super("OSRM table request failed (" + cause.getClass().getSimpleName() + ")", cause);
+        }
     }
 
     private static List<OptionalDouble> parse(JsonNode response, int destinations) {
