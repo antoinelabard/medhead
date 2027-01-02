@@ -2,13 +2,18 @@
 <!--
   Tenue en charge de POST /api/v1/recommendations (AD-16), lancé par tests/load/run.sh.
   setUp : jeton medhead-load-test obtenu une fois (30 min), référentiel et emprise lus pour varier les requêtes.
-  Modèle ouvert : montée de 0 à ${rate} req/s pendant ${rampUp} s, puis palier de ${hold} s ; un modèle fermé
-  masquerait la latence quand le service ralentit. Chaque arrivée est un nouveau fil, donc une nouvelle connexion
-  TCP : la latence mesurée comprend une ouverture de connexion par requête, à la différence d'un client à pool de
-  connexions (la story 6 décide s'il faut changer).
+  Cadence imposée, connexions réutilisées : ${threads} fils (300 par défaut) bouclent sur la requête, chacun avec
+  sa connexion HTTP gardée ouverte (keep-alive, même utilisateur d'une itération à l'autre), comme derrière une
+  passerelle ; un minuteur commun leur distribue des arrivées de Poisson, montée linéaire de 0 à ${rate} req/s
+  pendant ${rampUp} s puis palier de ${hold} s, calendrier compté depuis le début du test (demande du jeton en
+  setUp, avant toute requête). La cadence ne dépend pas des temps de réponse tant qu'un fil est libre à chaque
+  arrivée (fils > débit × temps de réponse au pire) ; sinon les arrivées prennent du retard et le débit servi passe
+  sous la cible, ce que tests/load/run.sh signale. Différence avec le modèle ouvert précédent : il créait un fil,
+  donc une connexion TCP, par arrivée, et la latence comprenait une ouverture de connexion par requête.
   Libellés : recommendation (nominale), recommendation-degraded (vol d'oiseau), recommendation-not-requested
   (réservation non accusée), recommendation-degraded-not-requested (les deux) ; comptés à part, pas comme erreurs
-  HTTP (AD-8). Propriétés (-J) : rampUp, hold, rate (défauts 120, 300, 800), host, port, keycloakUrl.
+  HTTP (AD-8). Propriétés (-J) : rampUp, hold, rate, threads (défauts 120, 300, 800, 300), host, port,
+  keycloakUrl.
 -->
 <jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
   <hashTree>
@@ -88,13 +93,53 @@ return null</stringProp>
         </JSR223Sampler>
         <hashTree/>
       </hashTree>
-      <OpenModelThreadGroup guiclass="OpenModelThreadGroupGui" testclass="OpenModelThreadGroup" testname="recommandations">
-        <elementProp name="ThreadGroup.main_controller" elementType="OpenModelThreadGroupController"/>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="recommandations">
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <intProp name="LoopController.loops">-1</intProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
         <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
-        <stringProp name="OpenModelThreadGroup.schedule">rate(0/s) random_arrivals(${__P(rampUp,120)} s) rate(${__P(rate,800)}/s) random_arrivals(${__P(hold,300)} s) pause(10 s)</stringProp>
-        <stringProp name="OpenModelThreadGroup.random_seed"></stringProp>
-      </OpenModelThreadGroup>
+        <stringProp name="ThreadGroup.num_threads">${__P(threads,300)}</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">0</stringProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+        <boolProp name="ThreadGroup.delayedStart">false</boolProp>
+        <boolProp name="ThreadGroup.scheduler">true</boolProp>
+        <stringProp name="ThreadGroup.duration">${__intSum(${__P(rampUp,120)},${__P(hold,300)})}</stringProp>
+        <stringProp name="ThreadGroup.delay">0</stringProp>
+      </ThreadGroup>
       <hashTree>
+        <JSR223Timer guiclass="TestBeanGUI" testclass="JSR223Timer" testname="arrivées de Poisson : montée puis palier">
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="filename"></stringProp>
+          <stringProp name="parameters"></stringProp>
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="script">// Calendrier commun à tous les fils : processus de Poisson d&apos;intensité r(t) = rate × t / rampUp pendant la
+// montée, puis rate pendant le palier, t compté depuis le début du test. Chaque appel prend l&apos;arrivée suivante
+// (somme de durées exponentielles d&apos;intensité 1, ramenée au temps par l&apos;inverse de l&apos;intensité cumulée) et
+// attend son heure ; une arrivée déjà passée part aussitôt (fils tous occupés : retard, débit servi sous la cible).
+// Après montée + palier, plus aucune arrivée : le délai dépasse la fin du groupe, et JMeter arrête le fil.
+double rate = Double.parseDouble(props.getProperty(&apos;rate&apos;, &apos;800&apos;))
+double rampUp = Double.parseDouble(props.getProperty(&apos;rampUp&apos;, &apos;120&apos;))
+double hold = Double.parseDouble(props.getProperty(&apos;hold&apos;, &apos;300&apos;))
+double[] cumulated = props.get(&apos;medhead.arrivals&apos;)
+if (cumulated == null) {
+    props.putIfAbsent(&apos;medhead.arrivals&apos;, new double[1])
+    cumulated = props.get(&apos;medhead.arrivals&apos;)
+}
+double s
+synchronized (cumulated) {
+    cumulated[0] += -Math.log(1 - java.util.concurrent.ThreadLocalRandom.current().nextDouble())
+    s = cumulated[0]
+}
+double rampArrivals = rate * rampUp / 2
+double t = s &lt; rampArrivals ? Math.sqrt(2 * rampUp * s / rate) : rampUp + (s - rampArrivals) / rate
+if (t &gt;= rampUp + hold) {
+    return 86400000L
+}
+long at = org.apache.jmeter.threads.JMeterContextService.getTestStartTime() + (long) (t * 1000)
+return Math.max(0L, at - System.currentTimeMillis())</stringProp>
+        </JSR223Timer>
+        <hashTree/>
         <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="en-têtes">
           <collectionProp name="HeaderManager.headers">
             <elementProp name="" elementType="Header">

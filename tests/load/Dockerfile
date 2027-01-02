@@ -17,7 +17,7 @@ RUN groupadd --system --gid 10001 medhead \
     && useradd --system --uid 10001 --gid medhead --no-create-home --shell /usr/sbin/nologin medhead \
     && mkdir /results && chown 10001:10001 /results
 COPY --from=download /opt/jmeter /opt/jmeter
-# Tas de JMeter : le modèle ouvert crée un fil par arrivée en attente quand le service ralentit.
+# Tas de JMeter : 300 fils par défaut, marge pour les résultats et un nombre de fils relevé (--threads de run.sh).
 ENV PATH="/opt/jmeter/bin:${PATH}" \
     HEAP="-Xms1g -Xmx2g"
 # Résultats écrits dans /results (volume du projet medhead-load), copiés ensuite par tests/load/run.sh.

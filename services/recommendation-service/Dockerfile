@@ -44,8 +44,11 @@ WORKDIR /app
 COPY --from=build /workspace/app.jar app.jar
 # Le référentiel est aussi embarqué dans le jar ; ce fichier sert de valeur par défaut surchargeable.
 COPY contracts/reference/specialties.json /app/reference/specialties.json
+# Tas à 50 % de la mémoire du conteneur : sous la limite de 1 Go de l'instance mesurée, la moitié restante couvre
+# métaspace, code compilé, piles et tampons (à 75 %, le conteneur montait à ~970 Mio sur 1 024 en tir de charge).
+# Vaut aussi pour l'instance de démonstration, sans limite mémoire : son tas peut alors prendre la moitié de la machine.
 ENV MEDHEAD_RECOMMENDATION_SERVICE_SPECIALTIES_FILE=file:/app/reference/specialties.json \
-    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75"
+    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=50"
 USER 10001:10001
 EXPOSE 8080 8081
 HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=6 \

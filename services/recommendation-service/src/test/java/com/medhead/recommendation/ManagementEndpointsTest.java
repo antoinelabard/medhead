@@ -66,6 +66,28 @@ class ManagementEndpointsTest extends IntegrationTest {
     }
 
     @Test
+    void prometheusExposesTheOsrmCallHistogramAndTheRecommendationCounterWithoutCoordinates() {
+        var prometheus = client.get().uri("http://localhost:" + managementPort + "/actuator/prometheus")
+                .retrieve().toEntity(String.class);
+
+        // Histogramme des appels à OSRM avec le seuil de 80 ms (AD-8), compteur des réponses par degraded et
+        // reservation ; séries déclarées au démarrage, étiquettes sans coordonnée (AD-15).
+        assertThat(prometheus.getStatusCode().value()).isEqualTo(200);
+        assertThat(prometheus.getBody())
+                .containsPattern("(?m)^medhead_routing_osrm_calls_seconds_bucket\\{outcome=\"ok\","
+                        + "service=\"recommendation-service\",le=\"0\\.08\"\\} ")
+                .containsPattern("(?m)^medhead_routing_osrm_calls_seconds_count\\{outcome=\"rejected\","
+                        + "service=\"recommendation-service\"\\} ")
+                .containsPattern("(?m)^medhead_recommendations_total\\{degraded=\"true\","
+                        + "reservation=\"not-requested\",service=\"recommendation-service\"\\} ");
+        assertThat(prometheus.getBody().lines().filter(line -> line.startsWith("medhead_")))
+                .isNotEmpty()
+                .allSatisfy(line -> assertThat(line.substring(line.indexOf('{') + 1, line.indexOf('}')).split(","))
+                        .allSatisfy(label -> assertThat(label.substring(0, label.indexOf('=')))
+                                .isIn("service", "outcome", "degraded", "reservation", "le")));
+    }
+
+    @Test
     void actuatorIsNotServedOnTheApplicationPort() {
         assertThat(managementPort).isNotEqualTo(serverPort);
         for (var path : new String[] {"/actuator/metrics", "/actuator/prometheus"}) {

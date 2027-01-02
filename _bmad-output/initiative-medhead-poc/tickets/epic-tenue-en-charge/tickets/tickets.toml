@@ -80,13 +80,25 @@ risk = "medium"
 refine = true
 
 [[entry]]
+id = 11
+type = "story"
+title = "Les tirs de charge ne dépendent pas du disque de la machine"
+description = "PostgreSQL et Kafka du seul projet medhead-load en tmpfs par défaut (fichier Compose complémentaire sous tests/load/), --disk pour tirer sur les volumes ; run.sh vérifie la mémoire disponible avant de démarrer et consigne dans run.txt le stockage, la mémoire disponible et l'occupation des tmpfs ; readme : ce que la mesure par défaut écarte. Démo, services, plan JMeter et instance mesurée inchangés."
+verify = "Un tir par défaut tourne avec PostgreSQL et Kafka en tmpfs et run.txt le dit avec l'occupation en fin de tir ; un tir court --disk tourne sur volumes ; sans mémoire suffisante, run.sh s'arrête sans rien démarrer ; la démo est intacte."
+covers = ["R1", "R4"]
+after = [10]
+hitl = false
+risk = "low"
+refine = true
+
+[[entry]]
 id = 9
 type = "story"
 title = "Le chemin OSRM et le tir de charge sont observables"
 description = "Sans rien optimiser : métriques medhead_ sur 8081 de la latence des appels à OSRM (seuil 80 ms) et des réponses degraded, panneaux Grafana ; plan JMeter à connexions réutilisées et cadence imposée ; run.sh compte à part les 1 000 premières requêtes et consigne les limites de l'instance ; nouveau tir de référence consigné dans le plan, qui sert au plan de la story 6."
 verify = "Pendant un tir par défaut, Grafana affiche la latence des appels à OSRM et la part degraded ; JMeter réutilise ses connexions ; la synthèse compte les 1 000 premières requêtes à part ; le plan porte les chiffres du nouveau tir de référence."
 covers = ["R1", "R2", "R3"]
-after = [10]
+after = [11]
 hitl = false
 risk = "medium"
 refine = true
@@ -107,9 +119,9 @@ refine = true
 id = 7
 type = "story"
 title = "Refactor sweep"
-description = "Nettoyage seulement, périmètre fixé au démarrage depuis les plans et les éléments différés des stories 1 à 6 et 8 à 10 ; une portée repoussée d'une autre story devient une nouvelle story."
+description = "Nettoyage seulement, périmètre fixé au démarrage depuis les plans et les éléments différés des stories 1 à 6 et 8 à 11 ; une portée repoussée d'une autre story devient une nouvelle story."
 verify = "Les éléments différés retenus sont traités ou consignés ; CI verte ; le nettoyage ne fait pas régresser le rapport final de la story 6."
 covers = []
-after = [1, 2, 3, 4, 5, 8, 10, 9, 6]
+after = [1, 2, 3, 4, 5, 8, 10, 11, 9, 6]
 hitl = false
 risk = "low"

@@ -4,7 +4,7 @@ type: story
 title: "Le chemin OSRM et le tir de charge sont observables"
 parent: epic-tenue-en-charge
 covers: [R1, R2, R3]
-after: [10]
+after: [11]
 refined: true
 hitl: false
 risk: medium
@@ -61,4 +61,4 @@ Verify: pendant un tir par défaut, Grafana affiche la latence des appels à OSR
 - Decision: 2027-01-01 — story détachée de la story 6 (critères 1 et 3, comptage du critère 6) pour que le plan des optimisations parte d'un tir mesuré avec ce dispositif (choix utilisateur).
 - Decision: 2026-12-30 — JMeter réutilise ses connexions (choix utilisateur, raffinement de la story 6). Le modèle ouvert actuel crée un fil par arrivée et ne peut donc réutiliser aucune connexion.
 - Decision: 2027-01-01 — remplace la décision du 2026-12-30 : l'agent arrête et relance lui-même la pile de démonstration (projet `medhead`) autour des tirs, sans consulter l'utilisateur ; elle ne porte aucune donnée importante (choix utilisateur).
-- Waits on 10 because: le tir de référence doit tourner avec le registre définitif (relais de la story 8, consommateur des demandes de la story 10), dont la consommation de CPU fait partie des conditions du tir.
+- Waits on 11 because: le tir de référence doit tourner avec le registre définitif (relais de la story 8, consommateur des demandes de la story 10), dont la consommation de CPU fait partie des conditions du tir, et dans la condition de stockage de la story 11 (tmpfs par défaut) ; `run.sh` est modifié par les deux stories.

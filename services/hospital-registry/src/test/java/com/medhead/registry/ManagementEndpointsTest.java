@@ -17,7 +17,9 @@ import org.springframework.web.client.RestClient;
  * Démarre le service réel (PostgreSQL et Kafka en Testcontainers) et vérifie ses sondes et métriques sur le port
  * de gestion, distinct du port applicatif ; la readiness inclut la base.
  */
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "management.server.port=0")
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {"management.server.port=0",
+        // Aucun consommateur des demandes : seul BedReservationCycleTest décide celles qu'il publie.
+        "spring.kafka.listener.auto-startup=false"})
 class ManagementEndpointsTest extends IntegrationTest {
 
     @LocalServerPort

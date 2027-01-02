@@ -181,18 +181,14 @@ services:
 
   # JMeter 5.6.3 (AD-16), lancé par tests/load/run.sh avec « docker compose run » ; jeton medhead-load-test obtenu
   # auprès de Keycloak sur backend avec le secret de .env, jamais écrit dans les résultats. Le client existe une fois
-  # keycloak-load-test-client terminé avec succès.
+  # keycloak-load-test-client terminé avec succès. Fils en nombre fixe à connexions réutilisées : aucun réglage des
+  # ports éphémères n'est nécessaire.
   jmeter:
     image: medhead/jmeter:${MEDHEAD_IMAGE_TAG:-local}
     build:
       context: tests/load
     profiles: [load]
     networks: [backend]
-    # Le modèle ouvert ouvre une connexion par arrivée : sans réemploi des ports en TIME_WAIT, le client épuise
-    # ses ports éphémères (BindException) bien avant le service.
-    sysctls:
-      net.ipv4.ip_local_port_range: "1024 65535"
-      net.ipv4.tcp_tw_reuse: "1"
     environment:
       MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET: ${MEDHEAD_KEYCLOAK_LOAD_TEST_SECRET:-}
     volumes:
@@ -348,6 +344,8 @@ services:
       MEDHEAD_HOSPITAL_REGISTRY_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       MEDHEAD_HOSPITAL_REGISTRY_FIXTURES: ${MEDHEAD_HOSPITAL_REGISTRY_FIXTURES:-file:/app/fixtures/scenario.json,file:/app/fixtures/road-vs-crow.json,file:/app/fixtures/tie.json,file:/app/fixtures/no-bed.json}
       MEDHEAD_HOSPITAL_REGISTRY_BED_REPLENISH: ${MEDHEAD_HOSPITAL_REGISTRY_BED_REPLENISH:-false}
+      MEDHEAD_HOSPITAL_REGISTRY_RESERVATIONS_CONCURRENCY: ${MEDHEAD_HOSPITAL_REGISTRY_RESERVATIONS_CONCURRENCY:-6}
+      MEDHEAD_HOSPITAL_REGISTRY_DB_WRITE_POOL_SIZE: ${MEDHEAD_HOSPITAL_REGISTRY_DB_WRITE_POOL_SIZE:-10}
       MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_BATCH_SIZE: ${MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_BATCH_SIZE:-1000}
       MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_SEND_TIMEOUT: ${MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_SEND_TIMEOUT:-5s}
       MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_PURGE_RETENTION: ${MEDHEAD_HOSPITAL_REGISTRY_OUTBOX_PURGE_RETENTION:-1h}
